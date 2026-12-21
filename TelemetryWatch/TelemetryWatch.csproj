@@ -9,8 +9,8 @@
 
     <!-- O Wear OS só entrega mensagens entre apps com o mesmo id e a mesma assinatura do app do celular. -->
     <ApplicationId>com.obsidian.telemetrydeck</ApplicationId>
-    <ApplicationDisplayVersion>1.1</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.2</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <SupportedOSPlatformVersion>30.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- Vários relógios com chip de 64 bits rodam um sistema de 32 bits. -->

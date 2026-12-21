@@ -12,7 +12,7 @@ param([string]$AdbPath)
 $ErrorActionPreference = 'Stop'
 $port = 5000
 $serverDir = Join-Path $PSScriptRoot 'TelemetryServer'
-$serverExe = Join-Path $serverDir 'bin\Release\net10.0-windows\TelemetryServer.exe'
+$serverExe = Join-Path $serverDir 'bin\Release\TelemetryServer.exe'
 
 function Find-Adb {
     $onPath = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1

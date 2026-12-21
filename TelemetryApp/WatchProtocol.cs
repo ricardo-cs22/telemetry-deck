@@ -6,7 +6,7 @@ internal static class WatchProtocol
     /// <summary>Relógio → celular, repetido enquanto o painel está visível. Sem ele o celular para de enviar.</summary>
     public const string Hello = "/telemetry/hello";
 
-    /// <summary>Relógio → celular: um <see cref="FanCommand"/> em JSON.</summary>
+    /// <summary>Relógio → celular: um <see cref="DeckCommand"/> em JSON.</summary>
     public const string Command = "/telemetry/command";
 
     /// <summary>Celular → relógio: um <see cref="TelemetrySnapshot"/> em JSON.</summary>

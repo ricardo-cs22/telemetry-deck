@@ -11,8 +11,8 @@
 
     <ApplicationTitle>Telemetry Deck</ApplicationTitle>
     <ApplicationId>com.obsidian.telemetrydeck</ApplicationId>
-    <ApplicationDisplayVersion>1.1</ApplicationDisplayVersion>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>1.2</ApplicationDisplayVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- Celulares atuais são arm64; gerar também x64 dobraria o tempo de build e o tamanho do APK. -->
@@ -22,6 +22,7 @@
   <ItemGroup>
     <MauiIcon Include="Resources\AppIcon\appicon.svg" Color="#050507" />
     <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#050507" BaseSize="96,96" />
+    <MauiImage Include="Resources\Images\*.svg" BaseSize="24,24" />
   </ItemGroup>
 
   <ItemGroup>

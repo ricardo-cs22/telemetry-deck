@@ -3,7 +3,8 @@ namespace TelemetryServer;
 // Contrato JSON do WebSocket. Valores nulos significam "sensor inexistente nesta máquina".
 
 /// <param name="Fps">Zero quando não há como saber, como no serviço do Windows, que não enxerga o monitor.</param>
-/// <param name="Remote">Quem recebe está conectado de longe: os comandos de ventoinha são recusados.</param>
+/// <param name="Media">O que está tocando no PC; nulo se não houver nada.</param>
+/// <param name="Remote">Quem recebe está conectado de longe: os comandos são recusados.</param>
 public sealed record TelemetrySnapshot(
     DateTime Timestamp,
     int Fps,
@@ -11,6 +12,7 @@ public sealed record TelemetrySnapshot(
     GpuInfo Gpu,
     RamInfo Ram,
     ClaudeInfo Claude,
+    MediaInfo? Media = null,
     bool Remote = false);
 
 public sealed record CpuInfo(string Name, int Load, int? Temp, double? ClockGhz, int? FanRpm, int? FanPct);
@@ -52,7 +54,19 @@ public sealed record ClaudeInfo(
 /// <param name="Percent">Custo em relação ao maior período de mesma duração dos últimos 30 dias.</param>
 public sealed record UsageTotal(long Tokens, double CostUsd, int Percent);
 
-public sealed record FanCommand(string? Action, string? Target, double? Value);
+/// <param name="ArtworkId">A capa fica em <c>/art/{id}</c>, fora do JSON, para não ser enviada a cada segundo.</param>
+/// <param name="Volume">Volume geral do Windows; nulo se o PC estiver sem saída de som.</param>
+public sealed record MediaInfo(
+    string Title,
+    string? Artist,
+    bool Playing,
+    bool CanPrevious,
+    bool CanNext,
+    string? ArtworkId,
+    int? Volume,
+    bool Muted);
+
+public sealed record DeckCommand(string? Action, string? Target, double? Value);
 
 public sealed class HardwareOptions
 {

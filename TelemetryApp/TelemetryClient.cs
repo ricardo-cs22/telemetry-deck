@@ -72,11 +72,11 @@ public sealed class TelemetryClient(Uri endpoint)
         }
     }
 
-    public Task SetFanAsync(string target, int percent) => SendAsync(new FanCommand("set_fan", target, percent));
+    /// <summary>Endereço da capa no mesmo PC de onde vem a telemetria.</summary>
+    public Uri ArtworkUri(string id) =>
+        new UriBuilder(Endpoint) { Scheme = Endpoint.Scheme == "wss" ? "https" : "http", Path = $"/art/{id}" }.Uri;
 
-    public Task ResetFansAsync() => SendAsync(new FanCommand("reset_fan"));
-
-    private async Task SendAsync(FanCommand command)
+    public async Task SendAsync(DeckCommand command)
     {
         await _sendLock.WaitAsync().ConfigureAwait(false);
         try
@@ -85,7 +85,7 @@ public sealed class TelemetryClient(Uri endpoint)
                 return;
 
             using var timeout = new CancellationTokenSource(ConnectTimeout);
-            var payload = JsonSerializer.SerializeToUtf8Bytes(command, TelemetryJson.Default.FanCommand);
+            var payload = JsonSerializer.SerializeToUtf8Bytes(command, TelemetryJson.Default.DeckCommand);
             await socket.SendAsync(payload, WebSocketMessageType.Text, endOfMessage: true, timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException or IOException)

@@ -101,15 +101,9 @@ public sealed class LinkService : Service, MessageClient.IOnMessageReceivedListe
     {
         try
         {
-            switch (JsonSerializer.Deserialize(payload, TelemetryJson.Default.FanCommand))
-            {
-                case { Action: "set_fan", Target: { } target, Value: { } percent }:
-                    await Client.SetFanAsync(target, percent);
-                    break;
-                case { Action: "reset_fan" }:
-                    await Client.ResetFansAsync();
-                    break;
-            }
+            // Quem valida é o servidor.
+            if (JsonSerializer.Deserialize(payload, TelemetryJson.Default.DeckCommand) is { } command)
+                await Client.SendAsync(command);
         }
         catch (JsonException)
         {

@@ -5,10 +5,14 @@ public partial class MainPage : ContentPage
     private const string Missing = TelemetryFormat.Missing;
     private const string Separator = "  ·  ";
     private static readonly IFormatProvider Culture = TelemetryFormat.Culture;
+    private static readonly TimeSpan MediaSettleTime = TimeSpan.FromSeconds(2);
 
     private readonly TelemetryClient _client = LinkService.Client;
     private readonly FanRow _cpuFan;
     private readonly FanRow _gpuFan;
+    private readonly HeldSlider _volume;
+    private MediaInfo? _media;
+    private DateTime _mediaHoldUntil;
 
     public MainPage()
     {
@@ -16,8 +20,9 @@ public partial class MainPage : ContentPage
         EndpointLabel.Text = _client.Endpoint.Authority;
         EditAddressLabel.IsVisible = PcSource.IsHome;
 
-        _cpuFan = new FanRow(CpuFanSlider, CpuFanSpan, CpuFanUnitSpan, CpuFanPercentLabel, percent => _client.SetFanAsync("cpu", percent));
-        _gpuFan = new FanRow(GpuFanSlider, GpuFanSpan, GpuFanUnitSpan, GpuFanPercentLabel, percent => _client.SetFanAsync("gpu", percent));
+        _cpuFan = new FanRow(CpuFanSlider, CpuFanSpan, CpuFanUnitSpan, CpuFanPercentLabel, percent => _client.SendAsync(new DeckCommand("set_fan", "cpu", percent)));
+        _gpuFan = new FanRow(GpuFanSlider, GpuFanSpan, GpuFanUnitSpan, GpuFanPercentLabel, percent => _client.SendAsync(new DeckCommand("set_fan", "gpu", percent)));
+        _volume = new HeldSlider(VolumeSlider, _ => { }, percent => _client.SendAsync(new DeckCommand("set_volume", Value: percent)));
 
         ShowConnection(false);
     }
@@ -46,7 +51,32 @@ public partial class MainPage : ContentPage
     {
         _cpuFan.Release();
         _gpuFan.Release();
-        await _client.ResetFansAsync();
+        await _client.SendAsync(new DeckCommand("reset_fan"));
+    }
+
+    private async void OnPreviousClicked(object? sender, EventArgs e) => await _client.SendAsync(new DeckCommand("media_previous"));
+
+    private async void OnNextClicked(object? sender, EventArgs e) => await _client.SendAsync(new DeckCommand("media_next"));
+
+    private async void OnPlayClicked(object? sender, EventArgs e)
+    {
+        if (_media is { } media)
+            Anticipate(media with { Playing = !media.Playing });
+        await _client.SendAsync(new DeckCommand("media_toggle"));
+    }
+
+    private async void OnMuteClicked(object? sender, EventArgs e)
+    {
+        if (_media is { } media)
+            Anticipate(media with { Muted = !media.Muted });
+        await _client.SendAsync(new DeckCommand("toggle_mute"));
+    }
+
+    /// <summary>Mostra o efeito do toque na hora e ignora o PC até ele ter tempo de responder.</summary>
+    private void Anticipate(MediaInfo media)
+    {
+        ShowMedia(media, readOnly: false);
+        _mediaHoldUntil = DateTime.UtcNow + MediaSettleTime;
     }
 
     private async void OnSourceTapped(object? sender, TappedEventArgs e)
@@ -99,12 +129,14 @@ public partial class MainPage : ContentPage
         // Sem conexão os últimos números continuam na tela, mas apagados, para não passarem por atuais.
         Panel.Opacity = connected ? 1 : 0.4;
         AutoButton.IsEnabled = connected;
+        MediaControls.IsEnabled = connected;
         if (!connected)
         {
             FpsLabel.Text = $"{Missing} FPS";
             ShowClaudeStatus(false);
             _cpuFan.Disable();
             _gpuFan.Disable();
+            _volume.Disable();
         }
     }
 
@@ -118,6 +150,8 @@ public partial class MainPage : ContentPage
         _cpuFan.Show(data.Cpu.FanRpm, data.Cpu.FanPct, data.Remote);
         _gpuFan.Show(data.Gpu.FanRpm, data.Gpu.FanPct, data.Remote);
         AutoButton.IsVisible = !data.Remote;
+        if (DateTime.UtcNow >= _mediaHoldUntil)
+            ShowMedia(data.Media, data.Remote);
     }
 
     private void ShowCpu(CpuInfo cpu)
@@ -147,19 +181,51 @@ public partial class MainPage : ContentPage
 
     private void ShowClaude(ClaudeInfo claude)
     {
-        // Sem janela de uso aberta não houve atividade recente: os números são da última sessão.
+        // Sem janela de uso aberta não houve atividade recente.
         ShowClaudeStatus(claude is { Model: not null, ResetIn: not null });
+        ShowUsage(claude.Today, TodayTokensSpan, TodayCostSpan, TodayPercentLabel, TodayBar);
+        ShowUsage(claude.Week, WeekTokensSpan, WeekCostSpan, WeekPercentLabel, WeekBar);
+    }
 
-        TokensSpan.Text = TelemetryFormat.Tokens(claude.TotalTokens);
-        ContextLimitSpan.Text = $" / {TelemetryFormat.Tokens(claude.ContextLimit)}";
-        CostLabel.Text = TelemetryFormat.Dollars(claude.CostUsd);
-        PercentLabel.Text = $"{claude.Percent}%";
-        TokensBar.Progress = claude.Percent / 100.0;
-        BreakdownLabel.Text = string.Join(Separator,
-            $"IN {TelemetryFormat.Tokens(claude.InputTokens)}",
-            $"OUT {TelemetryFormat.Tokens(claude.OutputTokens)}",
-            $"CACHE {TelemetryFormat.Tokens(claude.CacheReadTokens)}");
-        ResetLabel.Text = claude.ResetIn ?? Missing;
+    private static void ShowUsage(UsageTotal? usage, Span tokens, Span cost, Label percent, MeterBar bar)
+    {
+        tokens.Text = usage is null ? Missing : TelemetryFormat.Tokens(usage.Tokens);
+        cost.Text = usage is null ? "" : Separator + TelemetryFormat.Dollars(usage.CostUsd);
+        percent.Text = usage is null ? Missing : $"{usage.Percent}%";
+        bar.Progress = (usage?.Percent ?? 0) / 100.0;
+    }
+
+    private void ShowMedia(MediaInfo? media, bool readOnly)
+    {
+        var artworkChanged = media?.ArtworkId != _media?.ArtworkId;
+        _media = media;
+
+        MediaPanel.IsVisible = media is not null;
+        Grid.SetColumn(FanPanel, media is null ? 0 : 1);
+        Grid.SetColumnSpan(FanPanel, media is null ? 2 : 1);
+        if (artworkChanged)
+            ArtworkImage.Source = media?.ArtworkId is { } id ? ImageSource.FromUri(_client.ArtworkUri(id)) : null;
+        if (media is null)
+            return;
+
+        MediaStateSpan.Text = media.Playing ? "Tocando: " : "Pausado: ";
+        MediaTitleSpan.Text = media.Title;
+        MediaArtistSpan.Text = media.Artist is null ? "" : Separator + media.Artist;
+
+        MediaControls.IsVisible = !readOnly;
+        PlayButton.Source = media.Playing ? "media_pause.png" : "media_play.png";
+        SetEnabled(PreviousButton, media.CanPrevious);
+        SetEnabled(NextButton, media.CanNext);
+
+        MuteButton.IsVisible = VolumeSlider.IsVisible = media.Volume is not null;
+        MuteButton.Source = media.Muted ? "volume_off.png" : "volume_on.png";
+        _volume.Show(media.Volume, readOnly);
+    }
+
+    private static void SetEnabled(ImageButton button, bool enabled)
+    {
+        button.IsEnabled = enabled;
+        button.Opacity = enabled ? 1 : 0.35;
     }
 
     private void ShowClaudeStatus(bool active)
@@ -179,48 +245,59 @@ public partial class MainPage : ContentPage
 
     private Color Resource(string key) => (Color)Resources[key];
 
-    /// <summary>Uma ventoinha no painel: rótulos, slider e o envio do comando ao soltar.</summary>
-    private sealed class FanRow
+    /// <summary>Uma ventoinha no painel: rotação, percentual e slider.</summary>
+    private sealed class FanRow(Slider slider, Span rpm, Span unit, Label percentLabel, Func<int, Task> send)
+    {
+        private readonly HeldSlider _slider = new(slider, percent => percentLabel.Text = percent is { } value ? $"{value}%" : Missing, send);
+
+        public void Show(int? speed, int? percent, bool readOnly)
+        {
+            rpm.Text = speed?.ToString(Culture) ?? "";
+            unit.Text = speed is not null ? " RPM" : percent is null ? "sem sensor" : "-- RPM";
+            _slider.Show(percent, readOnly);
+        }
+
+        public void Release() => _slider.Release();
+
+        public void Disable() => _slider.Disable();
+    }
+
+    /// <summary>Slider que só envia ao soltar e depois segura o valor pedido até o PC chegar nele.</summary>
+    private sealed class HeldSlider
     {
         private readonly Slider _slider;
-        private readonly Span _rpm;
-        private readonly Span _unit;
-        private readonly Label _percentLabel;
+        private readonly Action<int?> _display;
         private bool _dragging;
         private DateTime _holdUntil;
 
-        public FanRow(Slider slider, Span rpm, Span unit, Label percentLabel, Func<int, Task> send)
+        public HeldSlider(Slider slider, Action<int?> display, Func<int, Task> send)
         {
             _slider = slider;
-            _rpm = rpm;
-            _unit = unit;
-            _percentLabel = percentLabel;
+            _display = display;
 
             slider.DragStarted += (_, _) => _dragging = true;
             slider.ValueChanged += (_, e) =>
             {
                 if (_dragging)
-                    _percentLabel.Text = $"{Math.Round(e.NewValue)}%";
+                    display((int)Math.Round(e.NewValue));
             };
             slider.DragCompleted += async (_, _) =>
             {
                 _dragging = false;
                 _holdUntil = DateTime.UtcNow + TelemetryFormat.FanSettleTime;
                 var percent = (int)Math.Round(slider.Value);
-                _percentLabel.Text = $"{percent}%";
+                display(percent);
                 await send(percent);
             };
         }
 
-        public void Show(int? rpm, int? percent, bool readOnly)
+        public void Show(int? percent, bool readOnly)
         {
-            _rpm.Text = rpm?.ToString(Culture) ?? "";
-            _unit.Text = rpm is not null ? " RPM" : percent is null ? "sem sensor" : "-- RPM";
             _slider.IsEnabled = percent is not null && !readOnly;
             if (_dragging || DateTime.UtcNow < _holdUntil)
                 return;
 
-            _percentLabel.Text = percent is { } current ? $"{current}%" : Missing;
+            _display(percent);
             _slider.Value = Math.Clamp(percent ?? 0, _slider.Minimum, _slider.Maximum);
         }
 

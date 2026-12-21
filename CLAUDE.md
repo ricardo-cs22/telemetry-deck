@@ -1,6 +1,6 @@
 # Telemetry Deck: instruções para o Claude
 
-Painel com telemetria do PC (Windows), uso do Claude Code e controle de ventoinhas, no celular Android e, se houver, no relógio Wear OS.
+Painel com telemetria do PC (Windows), uso do Claude Code, controle de ventoinhas e da música do PC, no celular Android e, se houver, no relógio Wear OS.
 
 ```
 PC no cabo:  TelemetryServer (ws://127.0.0.1:5000/ws)  --cabo USB, adb reverse-->  celular  --Bluetooth-->  relógio
@@ -16,6 +16,8 @@ Quando pedirem para instalar, siga as etapas na ordem. Cada uma termina com uma 
 - Não encerre o `TelemetryServer` com `Stop-Process` nem pelo Gerenciador de Tarefas: as ventoinhas ficariam presas na velocidade manual. Peça para fechar a janela dele, que está minimizada. Se ele for o serviço, use `Stop-Service TelemetryDeck` como Administrador.
 - Nunca exponha a porta 5000: nada de abrir porta no roteador, mudar `Urls` para `0.0.0.0` ou usar `tailscale funnel`. O servidor não tem senha.
 - Não desinstale um app do celular ou do relógio sem perguntar.
+
+Se já houver uma versão instalada e pedirem para atualizar, siga a seção *Atualizar* do [README.md](README.md).
 
 ## 0. Pergunte antes de começar
 
@@ -114,7 +116,8 @@ Peça para fechar a janela do servidor e rode `start-usb.ps1` de novo.
 
 O Tailscale cria uma rede privada e criptografada entre os aparelhos de uma mesma conta. Diga à pessoa, antes de começar:
 
-- De longe é só leitura: o servidor recusa comandos de ventoinha que não venham do cabo.
+- De longe é só leitura: o servidor recusa qualquer comando que não venha do cabo.
+- Com o servidor como serviço, o controle de música deixa de funcionar neste PC, inclusive pelo cabo: um serviço não enxerga os programas do usuário.
 - O PC precisa ficar ligado e sem suspender.
 - O Android aceita uma VPN por vez: o Tailscale não funciona junto com a VPN de uma empresa.
 - O certificado HTTPS deixa o nome do PC e da rede em um registro público. Se o nome do PC revelar algo pessoal, renomeie a máquina no painel do Tailscale antes do passo 4. O acesso continua restrito à conta.
@@ -170,6 +173,8 @@ O cabo continua funcionando neste PC com o serviço instalado: o `start-usb.ps1`
 | `CASA` não conecta e o endereço está certo | VPN do Tailscale desligada no celular ou no PC, PC suspenso, serviço parado ou rede que bloqueia o Tailscale (teste com os dados móveis) |
 | `CASA` conecta, mas `-- FPS` | Normal: um serviço não enxerga a taxa do monitor |
 | Ventoinhas não respondem em `CASA` | Normal: de longe é só leitura |
+| Música tocando, mas sem os controles no celular e no relógio | Servidor antigo ainda aberto, servidor rodando como serviço, ou programa que não aparece nos controles de mídia do Windows |
+| Controles de música sem volume | PC sem saída de som ativa |
 | `Porta 5000 já em uso`, mas sem dados | Outro programa usa a porta 5000 |
 | `HOJE` e `SEMANA` em `--` por mais de um minuto | Servidor antigo ainda aberto, ou sem logs em `%USERPROFILE%\.claude\projects` |
 
@@ -177,7 +182,7 @@ O cabo continua funcionando neste PC com o serviço instalado: o `start-usb.ps1`
 
 - Leia antes o [CONTEXTO.md](CONTEXTO.md): decisões e motivos, o que já foi testado e o que falta. Atualize-o quando uma decisão ou pendência mudar.
 - `TelemetryModels.cs`, `TelemetryFormat.cs` e `WatchProtocol.cs` ficam em `TelemetryApp/`, mas são compilados também no relógio. O contrato JSON do servidor está em `TelemetryServer/Models.cs`; mude os dois lados juntos.
-- O campo `remote` do JSON é decidido pelo servidor, pelos cabeçalhos que o `tailscale serve` acrescenta. É ele que trava as ventoinhas; os apps só mostram.
+- O campo `remote` do JSON é decidido pelo servidor, pelos cabeçalhos que o `tailscale serve` acrescenta. É ele que trava os comandos; os apps só mostram.
 - Depois de mudar o servidor ou o `appsettings.json`, rode `install-service.ps1` de novo nos PCs que usam o serviço.
 - Compile e reinstale sempre os dois apps juntos, no mesmo PC, e atualize `apk/`. O motivo e os comandos estão no `README.md`.
 - `Xamarin.GooglePlayServices.Wearable` fica em 119.0.0.4: é a versão que usa o mesmo AndroidX do MAUI 10.

@@ -4,7 +4,7 @@ Registro do que foi feito, por que foi feito assim e o que falta. Serve para con
 
 - Para **instalar**, siga o [CLAUDE.md](CLAUDE.md).
 - Para **usar e entender os números**, veja o [README.md](README.md).
-- Estado descrito aqui: 21/12/2026, versão 1.1 dos apps.
+- Estado descrito aqui: 21/12/2026, versão 1.2 dos apps.
 
 ## O que é
 
@@ -12,7 +12,8 @@ Um painel que mostra, em um celular Android deitado ao lado do PC e em um relóg
 
 - CPU, GPU e RAM do PC com Windows;
 - tokens, custo e janela de uso do Claude Code, lidos dos logs locais;
-- velocidade das ventoinhas, com controle manual de 20% a 100%.
+- velocidade das ventoinhas, com controle manual de 20% a 100%;
+- a música que toca no PC, com controles nos dois e volume no celular.
 
 ## Como chegou aqui
 
@@ -21,6 +22,7 @@ Um painel que mostra, em um celular Android deitado ao lado do PC e em um relóg
 3. **Relógio.** Surgiu o app Wear OS, alimentado pelo celular por Bluetooth, com os totais `HOJE` e `SEMANA`.
 4. **GitHub.** O projeto ganhou os apps compilados em `apk/` e o `CLAUDE.md`, para o Claude instalar em outro PC.
 5. **PC de casa.** A versão 1.1 passou a ver um segundo PC de qualquer lugar, pelo Tailscale, só para leitura.
+6. **Música.** A versão 1.2 trouxe o controle de mídia, seguindo duas novas fotos de referência. No celular, `HOJE` e `SEMANA` entraram no lugar da sessão atual do Claude, que segue só no JSON. No relógio, o player toma a metade de baixo enquanto há música.
 
 ## Como funciona
 
@@ -39,6 +41,8 @@ TelemetryServer ──ws://127.0.0.1:5000/ws──┬── adb reverse (cabo US
 | `TelemetryServer/Program.cs` | WebSocket, transmissão, regras de acesso e comandos |
 | `TelemetryServer/HardwareService.cs` | Sensores e ventoinhas |
 | `TelemetryServer/ClaudeLogService.cs` | Leitura incremental dos logs do Claude Code |
+| `TelemetryServer/MediaService.cs` | Música: faixa, capa e comandos |
+| `TelemetryServer/SystemVolume.cs` | Volume geral do Windows |
 | `TelemetryServer/Models.cs` | Contrato JSON e opções |
 | `TelemetryApp/TelemetryClient.cs` | Conexão com o PC, reconexão, troca de PC e pausa |
 | `TelemetryApp/PcSource.cs` | PC do cabo ou PC de casa |
@@ -56,7 +60,7 @@ TelemetryServer ──ws://127.0.0.1:5000/ws──┬── adb reverse (cabo US
 
 - **Sem senha, então sem exposição.** O servidor nunca escuta fora de `127.0.0.1`. De longe, quem controla o acesso é o Tailscale: só entram aparelhos da mesma conta.
 - **De longe é só leitura.** O `tailscale serve` chega por `127.0.0.1`, igual ao cabo, mas acrescenta `X-Forwarded-For` e mantém o nome público em `Host`. O servidor usa os dois para marcar a conexão como remota, recusar comandos e enviar `remote: true`. Os apps apenas refletem essa marca.
-- **Funnel e navegadores levam 403.** O Funnel publicaria o painel na internet aberta. O bloqueio de `Origin` impede que um site aberto no PC mexa nas ventoinhas.
+- **Funnel e navegadores levam 403.** O Funnel publicaria o painel na internet aberta. O bloqueio de `Origin` e `Sec-Fetch-Site` impede que um site aberto no PC mexa nas ventoinhas ou descubra o que está tocando.
 - **O serviço roda de `Arquivos de Programas`.** Ele tem privilégio total; se rodasse da pasta do projeto, qualquer programa poderia trocar o executável.
 - **O PC de casa é sempre por `wss`.** Um certificado inválido derruba a conexão.
 
@@ -67,11 +71,22 @@ TelemetryServer ──ws://127.0.0.1:5000/ws──┬── adb reverse (cabo US
 - Ao encerrar, o servidor devolve as ventoinhas ao automático. Matar o processo pula essa etapa; por isso a regra de nunca usar `Stop-Process`.
 - Se o nome da ventoinha da CPU não for reconhecido, o servidor não adivinha.
 
+### Música
+
+- **Controles de mídia do Windows** (`GlobalSystemMediaTransportControlsSessionManager`), e não a API de um programa: serve para qualquer player, sem login nem chave. É por isso que o servidor compila para `net10.0-windows10.0.17763.0`.
+- **A capa fica fora do JSON**, em `/art/{id}`. O id vem do conteúdo, então o celular só baixa quando a imagem muda.
+- **A capa é relida por 5 s** depois de trocar a faixa, porque vários programas publicam o título antes dela.
+- **O volume é o geral do Windows**, não o do programa. Mexer nele religa o som.
+- **O toque aparece na hora** no celular, que ignora o PC por 2 s para o botão não piscar.
+- **Não existe no serviço do Windows**, que roda isolado dos programas do usuário.
+- **No relógio, o player abre quando a música começa** e sai 5 minutos depois da pausa, para uma aba esquecida em pausa não esconder o painel. Ele nunca abre no meio de um toque, nem de longe, onde os botões seriam recusados.
+- **O relógio não mostra a capa** nem o volume: só mudo. A capa não passa pelo Bluetooth.
+
 ### Uso do Claude
 
 - O log repete a mesma resposta em várias linhas. As entradas são identificadas por mensagem e requisição, senão tokens e custo sairiam multiplicados.
-- O percentual do painel do celular é a ocupação da janela de contexto. O do relógio compara o custo com o maior dia e a maior semana dos últimos 30 dias, porque o limite do plano não está nos logs.
-- O tempo até renovar é uma estimativa: 5 h a partir da hora cheia da primeira requisição.
+- O percentual de `HOJE` e `SEMANA` compara o custo com o maior dia e a maior semana dos últimos 30 dias, porque o limite do plano não está nos logs.
+- A janela de uso é uma estimativa: 5 h a partir da hora cheia da primeira requisição. É ela que acende o `CLAUDE ATIVO`.
 - As tarifas ficam em `appsettings.json` e precisam de atualização manual quando mudarem.
 
 ### Apps
@@ -114,11 +129,17 @@ Mantenha o projeto em um caminho curto: o build falha perto de 260 caracteres.
 | Conexão `wss` | S25 real: certificado válido aceito, autoassinado e de outro nome recusados |
 | Comandos de longe, Funnel e navegador | Servidor real atrás de um proxy que imita o `tailscale serve`: comandos recusados e 403 |
 | Painel do relógio 1.1 | Desenhado e tocado por código no celular; nenhum comando sai em `CASA` |
+| Música no servidor | Player de teste no Windows: faixa, capa, tocar, pausar, próxima e anterior; comandos de longe recusados |
+| Música e volume reais | Chrome tocando e fone ligado: capa, volume e mudo no servidor; pausar e tocar pelo S25 com o servidor elevado; tela do Watch8 |
+| Tela de música do celular | S25 real com um PC simulado: todos os botões, volume, título longo, sem capa, sem volume, sem música e só leitura |
+| Tela de música do relógio | Desenhada e tocada por código no celular: todos os botões, troca com as ventoinhas, pausa longa, sem PC e de longe |
+| Música pelo relógio, de ponta a ponta | Galaxy Watch8 e S25 reais com um PC simulado: anterior, pausar, próxima, mudo e troca com as ventoinhas |
 | `install-service.ps1` | Instalar, atualizar, falhar e remover, com os comandos do Windows simulados |
 | `install-watch.ps1` com parâmetros | Com um relógio simulado |
 
 ## O que ainda não foi testado
 
+- A música com outros programas além do Chrome.
 - O caminho real pelo Tailscale, com o celular na internet móvel.
 - A instalação real do serviço no Windows, a leitura da placa de vídeo dentro dele e a volta das ventoinhas ao automático quando ele para.
 - Controle de ventoinhas reais e temperatura da CPU: o PC de desenvolvimento não tem o PawnIO e não expõe ventoinhas.
@@ -128,12 +149,11 @@ Mantenha o projeto em um caminho curto: o build falha perto de 260 caracteres.
 ## Pendências
 
 1. **PC de casa:** seguir a etapa 7 do `CLAUDE.md`.
-2. **Relógio:** instalar a versão 1.1 com `install-watch.ps1`. A 1.0 funciona, mas mostra `USB-C` mesmo vendo o PC de casa e oferece controles que o servidor recusa.
-3. **PC de desenvolvimento:** o servidor aberto ainda é o anterior. Para usar o novo, feche a janela dele e rode `start-usb.ps1`.
-4. **PawnIO:** opcional; é ele que libera a temperatura da CPU e as ventoinhas da placa-mãe.
+2. **PawnIO:** opcional; é ele que libera a temperatura da CPU e as ventoinhas da placa-mãe.
 
 ## Armadilhas já encontradas
 
+- O Galaxy Watch desliga o Wi-Fi quando está no Bluetooth e com a tela apagada, e a depuração sem fio cai junto. Para instalar, deixe a tela acesa.
 - `adb shell` no Windows corrompe dados binários. O desvio pelo celular usa `adb forward` com `nc`.
 - O Android descarta o `adb reverse` quando o cabo sai; `start-usb.ps1` refaz o túnel a cada 2 s.
 - Com o servidor fechado, o `adb` ainda aceita a conexão. O app só se considera conectado quando chega telemetria.

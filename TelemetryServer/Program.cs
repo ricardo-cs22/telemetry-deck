@@ -23,6 +23,8 @@ builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection("Clau
 builder.Services.AddSingleton<HardwareService>();
 builder.Services.AddSingleton<ClaudeLogService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClaudeLogService>());
+builder.Services.AddSingleton<MediaService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<MediaService>());
 builder.Services.AddSingleton<TelemetryHub>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryHub>());
 
@@ -41,25 +43,28 @@ using var closeSignal = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ =>
 
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
 
+app.Use(async (context, next) =>
+{
+    // Só navegadores enviam os dois primeiros: sem este bloqueio, qualquer site aberto no PC poderia mexer nas ventoinhas.
+    // O terceiro vem do Funnel, que publica na internet aberta. O painel não tem senha, então só atende a rede privada.
+    var headers = context.Request.Headers;
+    if (headers.ContainsKey("Origin") || headers.ContainsKey("Sec-Fetch-Site") || headers.ContainsKey("Tailscale-Funnel-Request"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
+    await next(context);
+});
+
+app.MapGet("/art/{id}", (string id, MediaService media) =>
+    media.Artwork is { } art && art.Id == id ? Results.Bytes(art.Data, art.ContentType) : Results.NotFound());
+
 app.Map("/ws", async (HttpContext context, TelemetryHub hub) =>
 {
     if (!context.WebSockets.IsWebSocketRequest)
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;
-        return;
-    }
-
-    // Só navegadores enviam Origin. Sem este bloqueio, qualquer site aberto no PC poderia mexer nas ventoinhas.
-    if (context.Request.Headers.ContainsKey("Origin"))
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return;
-    }
-
-    // O Funnel publica na internet aberta. Este painel não tem senha, então só atende quem está na rede privada.
-    if (context.Request.Headers.ContainsKey("Tailscale-Funnel-Request"))
-    {
-        context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
 
@@ -77,6 +82,7 @@ static bool IsRemote(HttpRequest request) =>
 internal sealed class TelemetryHub(
     HardwareService hardware,
     ClaudeLogService claude,
+    MediaService media,
     IHostApplicationLifetime lifetime,
     ILogger<TelemetryHub> logger) : BackgroundService
 {
@@ -87,7 +93,7 @@ internal sealed class TelemetryHub(
 
     private readonly ConcurrentDictionary<Guid, Client> _clients = new();
 
-    /// <param name="remote">Conexão vinda de fora do PC e do cabo USB: recebe a telemetria, mas não controla ventoinhas.</param>
+    /// <param name="remote">Conexão vinda de fora do PC e do cabo USB: recebe a telemetria, mas não controla nada.</param>
     public async Task HandleClientAsync(WebSocket socket, bool remote)
     {
         var id = Guid.NewGuid();
@@ -141,7 +147,7 @@ internal sealed class TelemetryHub(
     private TelemetrySnapshot BuildSnapshot()
     {
         var (fps, cpu, gpu, ram) = hardware.Read();
-        return new TelemetrySnapshot(DateTime.UtcNow, fps, cpu, gpu, ram, claude.Current);
+        return new TelemetrySnapshot(DateTime.UtcNow, fps, cpu, gpu, ram, claude.Current, media.Current);
     }
 
     private static async Task SendAsync(WebSocket socket, byte[] payload, CancellationToken stoppingToken)
@@ -189,17 +195,17 @@ internal sealed class TelemetryHub(
             }
 
             if (remote)
-                logger.LogWarning("Comando de ventoinha recusado: a conexão remota é só leitura.");
+                logger.LogWarning("Comando recusado: a conexão remota é só leitura.");
             else
-                Execute(buffer.AsSpan(0, length));
+                await ExecuteAsync(buffer.AsMemory(0, length));
         }
     }
 
-    private void Execute(ReadOnlySpan<byte> message)
+    private async Task ExecuteAsync(ReadOnlyMemory<byte> message)
     {
         try
         {
-            var command = JsonSerializer.Deserialize<FanCommand>(message, Json);
+            var command = JsonSerializer.Deserialize<DeckCommand>(message.Span, Json);
             switch (command)
             {
                 case { Action: "set_fan", Value: { } value }:
@@ -207,6 +213,15 @@ internal sealed class TelemetryHub(
                     break;
                 case { Action: "reset_fan" }:
                     hardware.ResetFans();
+                    break;
+                case { Action: "media_previous" or "media_toggle" or "media_next" }:
+                    await media.SendAsync(command.Action);
+                    break;
+                case { Action: "set_volume", Value: { } value }:
+                    SystemVolume.Set(value);
+                    break;
+                case { Action: "toggle_mute" }:
+                    SystemVolume.ToggleMute();
                     break;
                 default:
                     logger.LogWarning("Comando desconhecido ou incompleto: {Action}", command?.Action);
@@ -219,7 +234,7 @@ internal sealed class TelemetryHub(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Falha ao executar comando de ventoinha.");
+            logger.LogError(ex, "Falha ao executar o comando.");
         }
     }
 

@@ -1,11 +1,25 @@
 # Obsidian Telemetry Deck
 
-Painel no celular e no relógio com telemetria do PC, tokens do Claude Code e controle de ventoinhas.
+Painel no celular e no relógio com telemetria do PC, tokens do Claude Code e controle das ventoinhas e da música que toca no PC.
 O PC fala com o celular pelo cabo USB-C, e o celular repassa ao relógio por Bluetooth. Um segundo PC, como o de casa, pode ser visto de qualquer lugar pelo Tailscale.
 
-<img src="preview.png" width="560" alt="Painel no celular"> <img src="preview-watch.png" width="258" alt="Painel no relógio">
+<img src="preview.png" width="560" alt="Painel no celular">
 
-Para instalar com o Claude Code, clone o repositório, abra a pasta nele e peça "instale". O passo a passo está em [CLAUDE.md](CLAUDE.md). A história do projeto, as decisões e o que falta estão em [CONTEXTO.md](CONTEXTO.md).
+<img src="preview-watch.png" width="258" alt="Painel no relógio"> <img src="preview-watch-music.png" width="258" alt="Relógio com música tocando">
+
+## O que ele faz
+
+- **PC:** uso de CPU, GPU e RAM, temperaturas, clock e VRAM, uma vez por segundo.
+- **Claude Code:** tokens e custo estimado de hoje e dos últimos 7 dias.
+- **Música:** capa, faixa, anterior, pausar, próxima e volume no celular; os mesmos botões e mudo no relógio.
+- **Ventoinhas:** rotação e controle manual de 20% a 100%, nos PCs que permitem.
+- **De longe:** o painel do PC de casa pela internet, só para leitura.
+
+Requer Windows 10 (1809) ou 11 e um celular com Android 7 ou mais novo. O relógio é opcional, com Wear OS 3 ou mais novo.
+
+## Instalar
+
+Com o Claude Code, clone o repositório, abra a pasta nele e peça "instale". O passo a passo está em [CLAUDE.md](CLAUDE.md). A história do projeto, as decisões e o que falta estão em [CONTEXTO.md](CONTEXTO.md).
 
 ```
 TelemetryServer/     servidor Windows (.NET 10), ws://127.0.0.1:5000/ws
@@ -17,7 +31,7 @@ install-watch.ps1    instala o app no relógio
 apk/                 os dois apps já compilados
 ```
 
-## Preparação (uma vez)
+### Preparação manual (uma vez)
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
@@ -25,10 +39,17 @@ winget install Google.PlatformTools
 winget install namazso.PawnIO
 ```
 
-1. **PawnIO** é o driver usado pela LibreHardwareMonitor. Sem ele não há temperatura/clock de CPU nem ventoinhas da placa-mãe, e a biblioteca não acusa erro.
+1. **PawnIO** é opcional: o driver usado pela LibreHardwareMonitor. Sem ele não há temperatura/clock de CPU nem ventoinhas da placa-mãe, e a biblioteca não acusa erro.
 2. **Celular**: ative *Opções do desenvolvedor > Depuração USB* e aceite a chave do PC na primeira conexão.
 3. **App do celular**, com ele no cabo: `adb install -r apk\telemetry-deck-phone.apk`
 4. Mantenha o projeto em uma pasta de caminho curto. O build falha perto de 260 caracteres.
+
+### Atualizar
+
+1. Feche a janela do `TelemetryServer` e a do `start-usb.ps1`. Com o servidor antigo aberto, o script continua usando ele.
+2. Rode `git pull` e instale o app do celular de novo: `adb install -r apk\telemetry-deck-phone.apk`
+3. Atualize também o relógio, com `.\install-watch.ps1`.
+4. Rode `.\start-usb.ps1`. Nos PCs que usam o serviço, rode `.\install-service.ps1`.
 
 ## Uso
 
@@ -55,7 +76,7 @@ tailscale serve --bg 5000
 
 No celular, instale o Tailscale com a mesma conta. No app, toque em `USB-C`, no canto superior esquerdo, e digite o endereço que o último comando mostrou. A partir daí, cada toque alterna entre `USB-C` e `CASA`, e o relógio acompanha.
 
-- De longe é só leitura. O servidor recusa comandos de ventoinha que não venham do cabo.
+- De longe é só leitura. O servidor recusa qualquer comando que não venha do cabo. A música não aparece, porque um serviço do Windows não a enxerga.
 - Com o app fora da tela e o relógio sem o painel aberto, a conexão com `CASA` pausa para não gastar internet móvel.
 - Não abra a porta 5000 no roteador nem use `tailscale funnel`: o servidor não tem senha.
 - O certificado HTTPS deixa o nome do PC e da rede em um registro público. Se o nome do PC for pessoal, renomeie a máquina no painel do Tailscale antes do `serve`.
@@ -69,7 +90,7 @@ Para remover: `.\install-service.ps1 -Uninstall` e `tailscale serve reset`.
 .\install-watch.ps1
 ```
 
-O script mostra o que ligar no relógio e pede o endereço e o código que aparecem nele. Se o PC não alcançar o Wi-Fi do relógio, a instalação passa pelo celular no cabo.
+O script mostra o que ligar no relógio e pede o endereço e o código que aparecem nele. Se o PC não alcançar o Wi-Fi do relógio, a instalação passa pelo celular no cabo. Deixe a tela do relógio acesa durante a instalação: no Bluetooth, ele costuma desligar o Wi-Fi quando ela apaga.
 
 - O app do celular precisa estar aberto; pode ficar em segundo plano ou com a tela apagada. Tirá-lo da lista de recentes encerra o repasse.
 - O celular só transmite enquanto o painel está visível no relógio. Com dados chegando, a tela do relógio fica acesa e gasta mais bateria.
@@ -79,14 +100,23 @@ O script mostra o que ligar no relógio e pede o endereço e o código que apare
 
 | Campo | Origem |
 |---|---|
-| Tokens / barra / % | Ocupação da janela de contexto na última requisição. É a única leitura comparável ao limite. |
-| $ | Custo estimado da sessão inteira, com subagentes, pelas tarifas de `appsettings.json`. O total de tokens acumulado segue no JSON (`sessionTokens`). |
-| IN | `input_tokens` + gravação em cache |
-| Limite | 200K; passa a 1M quando a sessão ultrapassa 200K. Se você sempre usa 1M, ajuste `Claude:ContextLimit`. |
-| ↻ | Tempo até a janela de uso renovar. Estimativa: 5 h a partir da hora cheia da primeira requisição, porque o horário oficial não está nos logs. |
-| HOJE / SEMANA (relógio) | Tokens e custo de todas as sessões, desde a meia-noite e nos últimos 7 dias. Inclui leitura de cache, por isso os totais são altos. A barra compara o custo com o maior dia e a maior semana dos últimos 30 dias; não é o limite do plano, que não está nos logs. |
+| CLAUDE ATIVO | Houve uso do Claude Code dentro da janela atual de 5 h. |
+| HOJE / SEMANA | Tokens e custo de todas as sessões, desde a meia-noite e nos últimos 7 dias. Inclui leitura de cache, por isso os totais são altos. A barra compara o custo com o maior dia e a maior semana dos últimos 30 dias; não é o limite do plano, que não está nos logs. O custo é uma estimativa pelas tarifas de `appsettings.json`. |
 | FPS | FPS do jogo em placas AMD (dado do driver); nas demais, a taxa de atualização do monitor. `--` quando o servidor roda como serviço, que não enxerga o monitor. |
 | `--` | Sensor inexistente no PC (`null` no JSON) |
+
+O JSON do servidor traz também a sessão atual do Claude (contexto usado, limite, custo e tempo até renovar), que os apps não mostram.
+
+## Música
+
+Quando há algo tocando ou pausado no PC, o canto inferior esquerdo do celular mostra a capa, a faixa, anterior, pausar, próxima e o volume geral do Windows. Sem mídia, as ventoinhas ocupam a largura toda.
+
+No relógio, o player abre sozinho quando a música começa: anterior, pausar, próxima e mudo. `FANS`, embaixo, volta ao painel com os controles das ventoinhas, e a nota musical ao lado de `AUTO` reabre o player. Depois de 5 minutos em pausa, o painel normal volta.
+
+- Funciona com os programas que aparecem nos controles de mídia do Windows. Um botão apagado indica que o programa não aceita aquele comando.
+- Com vários abertos, vale o que o Windows considera atual; se ele estiver pausado e outro tocando, vale o que toca.
+- O volume some se o PC estiver sem saída de som.
+- Só pelo cabo, com o servidor aberto pelo `start-usb.ps1`. Com o serviço instalado, a música não aparece.
 
 ## Ventoinhas
 

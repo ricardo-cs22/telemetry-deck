@@ -62,8 +62,8 @@ public sealed class PhoneLink : Java.Lang.Object, MessageClient.IOnMessageReceiv
         _messages.RemoveListener(this);
     }
 
-    public Task SendAsync(FanCommand command) =>
-        SendToPhoneAsync(WatchProtocol.Command, JsonSerializer.SerializeToUtf8Bytes(command, TelemetryJson.Default.FanCommand));
+    public Task SendAsync(DeckCommand command) =>
+        SendToPhoneAsync(WatchProtocol.Command, JsonSerializer.SerializeToUtf8Bytes(command, TelemetryJson.Default.DeckCommand));
 
     public void OnMessageReceived(IMessageEvent message)
     {
