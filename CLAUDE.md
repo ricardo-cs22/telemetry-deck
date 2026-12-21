@@ -3,7 +3,8 @@
 Painel com telemetria do PC (Windows), uso do Claude Code e controle de ventoinhas, no celular Android e, se houver, no relógio Wear OS.
 
 ```
-PC: TelemetryServer (ws://127.0.0.1:5000/ws)  --cabo USB, adb reverse-->  celular  --Bluetooth-->  relógio
+PC no cabo:  TelemetryServer (ws://127.0.0.1:5000/ws)  --cabo USB, adb reverse-->  celular  --Bluetooth-->  relógio
+PC de casa:  TelemetryServer (serviço do Windows)      --Tailscale, internet---->  celular  --Bluetooth-->  relógio
 ```
 
 Quando pedirem para instalar, siga as etapas na ordem. Cada uma termina com uma conferência; só avance quando ela passar. Os apps já estão compilados em `apk/`: não instale ferramentas de build Android para instalar.
@@ -12,7 +13,8 @@ Quando pedirem para instalar, siga as etapas na ordem. Cada uma termina com uma 
 
 - Antes de baixar ou instalar algo no PC, diga o que é, de onde vem e o tamanho, e espere o sim.
 - Fica com a pessoa: aprovar a janela do UAC, aceitar a chave USB no celular, mexer nas telas do celular e do relógio.
-- Não encerre o `TelemetryServer` com `Stop-Process` nem pelo Gerenciador de Tarefas: as ventoinhas ficariam presas na velocidade manual. Peça para fechar a janela dele, que está minimizada.
+- Não encerre o `TelemetryServer` com `Stop-Process` nem pelo Gerenciador de Tarefas: as ventoinhas ficariam presas na velocidade manual. Peça para fechar a janela dele, que está minimizada. Se ele for o serviço, use `Stop-Service TelemetryDeck` como Administrador.
+- Nunca exponha a porta 5000: nada de abrir porta no roteador, mudar `Urls` para `0.0.0.0` ou usar `tailscale funnel`. O servidor não tem senha.
 - Não desinstale um app do celular ou do relógio sem perguntar.
 
 ## 0. Pergunte antes de começar
@@ -20,6 +22,7 @@ Quando pedirem para instalar, siga as etapas na ordem. Cada uma termina com uma 
 1. O celular é Android 7 ou mais novo e está no PC com um cabo de dados?
 2. Há um relógio com Wear OS 3 ou mais novo, já pareado com esse celular? Sem relógio, pule a etapa 5.
 3. Quer temperatura, GHz da CPU e ventoinhas? Isso exige o driver PawnIO (etapa 6, opcional).
+4. Quer ver este PC de qualquer lugar, sem cabo? É a etapa 7, opcional, e troca a etapa 4: o servidor vira um serviço que inicia com o Windows.
 
 ## 1. PC
 
@@ -107,6 +110,55 @@ Peça para fechar a janela do servidor e rode `start-usb.ps1` de novo.
 
 **Conferência:** a temperatura da CPU aparece. As ventoinhas podem continuar em `--` ou `sem sensor`: muitos PCs de marca e notebooks não liberam essa leitura. Se a placa-mãe liberar e só a da CPU faltar, veja os nomes no log do servidor e preencha `Hardware` em `TelemetryServer/appsettings.json`.
 
+## 7. Ver este PC de longe (opcional)
+
+O Tailscale cria uma rede privada e criptografada entre os aparelhos de uma mesma conta. Diga à pessoa, antes de começar:
+
+- De longe é só leitura: o servidor recusa comandos de ventoinha que não venham do cabo.
+- O PC precisa ficar ligado e sem suspender.
+- O Android aceita uma VPN por vez: o Tailscale não funciona junto com a VPN de uma empresa.
+- O certificado HTTPS deixa o nome do PC e da rede em um registro público. Se o nome do PC revelar algo pessoal, renomeie a máquina no painel do Tailscale antes do passo 4. O acesso continua restrito à conta.
+
+1. **Servidor como serviço.** Se a janela do `TelemetryServer` estiver aberta, peça para fechar. O script abre o UAC; avise antes.
+
+   ```powershell
+   .\install-service.ps1
+   ```
+
+   Rode com o usuário do Windows que usa o Claude Code, ou informe a pasta dele em `-UserProfile`. Conferência: termina com `Pronto`.
+
+2. **Tailscale no PC.** A pessoa entra na conta dela na janela que abrir.
+
+   ```powershell
+   winget install --id Tailscale.Tailscale -e
+   tailscale up
+   ```
+
+3. **Funcionar antes de alguém entrar no Windows.**
+
+   ```powershell
+   tailscale set --unattended=true
+   ```
+
+4. **Publicar o painel só para os aparelhos da conta.** Na primeira vez o comando pode mostrar um link para a pessoa ligar HTTPS e MagicDNS na conta.
+
+   ```powershell
+   tailscale serve --bg 5000
+   tailscale serve status
+   ```
+
+   Conferência: o status mostra `https://NOME.REDE.ts.net` com `(tailnet only)` e o proxy para `http://127.0.0.1:5000`. Se aparecer `Funnel on`, desligue com `tailscale funnel reset` e repita.
+
+5. **Tailscale no celular.** A pessoa instala pela Play Store, entra com a mesma conta e liga a VPN.
+
+6. **Endereço no app.** A pessoa toca em `USB-C` (ou `DESCONECTADO`), no canto superior esquerdo, e digita `NOME.REDE.ts.net`. Depois disso, cada toque ali alterna entre o PC do cabo e o de casa; `EDITAR` muda o endereço.
+
+7. **Suspensão.** Só se a pessoa quiser, na tomada: `powercfg /change standby-timeout-ac 0`.
+
+**Conferência:** com o cabo solto e o Wi-Fi do celular desligado, o topo do app mostra `CASA` e os números andam. No relógio aparece `CASA`, sem o botão `AUTO`.
+
+O cabo continua funcionando neste PC com o serviço instalado: o `start-usb.ps1` usa o servidor que já está no ar. Para remover: `.\install-service.ps1 -Uninstall` e `tailscale serve reset`.
+
 ## Problemas comuns
 
 | Sintoma | Causa provável |
@@ -115,12 +167,18 @@ Peça para fechar a janela do servidor e rode `start-usb.ps1` de novo.
 | Relógio em `SEM PC` | O mesmo, visto do relógio |
 | Relógio em `ABRA NO CELULAR` | App do celular fechado, ou os dois apps com assinaturas diferentes |
 | Relógio em `SEM CELULAR` | Bluetooth desligado ou celular longe |
+| `CASA` não conecta e o endereço está certo | VPN do Tailscale desligada no celular ou no PC, PC suspenso, serviço parado ou rede que bloqueia o Tailscale (teste com os dados móveis) |
+| `CASA` conecta, mas `-- FPS` | Normal: um serviço não enxerga a taxa do monitor |
+| Ventoinhas não respondem em `CASA` | Normal: de longe é só leitura |
 | `Porta 5000 já em uso`, mas sem dados | Outro programa usa a porta 5000 |
 | `HOJE` e `SEMANA` em `--` por mais de um minuto | Servidor antigo ainda aberto, ou sem logs em `%USERPROFILE%\.claude\projects` |
 
 ## Ao mudar o código
 
+- Leia antes o [CONTEXTO.md](CONTEXTO.md): decisões e motivos, o que já foi testado e o que falta. Atualize-o quando uma decisão ou pendência mudar.
 - `TelemetryModels.cs`, `TelemetryFormat.cs` e `WatchProtocol.cs` ficam em `TelemetryApp/`, mas são compilados também no relógio. O contrato JSON do servidor está em `TelemetryServer/Models.cs`; mude os dois lados juntos.
+- O campo `remote` do JSON é decidido pelo servidor, pelos cabeçalhos que o `tailscale serve` acrescenta. É ele que trava as ventoinhas; os apps só mostram.
+- Depois de mudar o servidor ou o `appsettings.json`, rode `install-service.ps1` de novo nos PCs que usam o serviço.
 - Compile e reinstale sempre os dois apps juntos, no mesmo PC, e atualize `apk/`. O motivo e os comandos estão no `README.md`.
 - `Xamarin.GooglePlayServices.Wearable` fica em 119.0.0.4: é a versão que usa o mesmo AndroidX do MAUI 10.
 - `LibreHardwareMonitorLib` fica em 0.9.6: as seguintes mudam a unidade da VRAM.

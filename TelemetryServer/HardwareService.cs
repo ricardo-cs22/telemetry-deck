@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.PawnIo;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 
 namespace TelemetryServer;
@@ -366,6 +367,10 @@ public sealed partial class HardwareService : IDisposable
 
     private static int PrimaryDisplayRefreshRate()
     {
+        // Um serviço roda em uma sessão sem monitor, onde o Windows devolveria uma taxa fictícia.
+        if (WindowsServiceHelpers.IsWindowsService())
+            return 0;
+
         const int VRefresh = 116;
         var dc = GetDC(0);
         if (dc == 0)

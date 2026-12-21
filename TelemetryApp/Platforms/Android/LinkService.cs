@@ -30,7 +30,7 @@ public sealed class LinkService : Service, MessageClient.IOnMessageReceivedListe
     private int _sending;
 
     /// <summary>A conexão com o PC, compartilhada com a tela do app.</summary>
-    public static TelemetryClient Client { get; } = new(new Uri("ws://127.0.0.1:5000/ws"));
+    public static TelemetryClient Client { get; } = new(PcSource.Endpoint);
 
     /// <summary>Com o app na tela, o serviço espera pelo PC o tempo que for preciso.</summary>
     public static bool IsAppVisible { get; set; }
@@ -55,7 +55,7 @@ public sealed class LinkService : Service, MessageClient.IOnMessageReceivedListe
         _messages.AddListener(this);
 
         var cancellation = _stopping.Token;
-        _ = Task.Run(() => Client.RunAsync(cancellation), cancellation);
+        _ = Task.Run(() => Client.RunAsync(IsWanted, cancellation), cancellation);
     }
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
@@ -134,6 +134,17 @@ public sealed class LinkService : Service, MessageClient.IOnMessageReceivedListe
             StopSelf();
         else if (IsWatchListening)
             await SendToWatchAsync(WatchProtocol.Offline, []);
+    }
+
+    // Pelo cabo os dados são de graça. De longe gastam a internet móvel, então só vêm com alguém olhando.
+    private bool IsWanted()
+    {
+        if (!PcSource.IsHome || IsAppVisible || IsWatchListening)
+            return true;
+
+        // Pausa proposital não conta como falta de PC, senão o serviço se encerraria ao voltar dela.
+        Interlocked.Exchange(ref _pcSeen, System.Environment.TickCount64);
+        return false;
     }
 
     private bool IsWatchListening => _watchNode is not null && Elapsed(ref _watchSeen) < WatchProtocol.HelloTimeout;

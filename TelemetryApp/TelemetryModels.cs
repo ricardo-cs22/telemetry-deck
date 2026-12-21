@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 namespace TelemetryApp;
 
 // Espelho do contrato JSON do TelemetryServer. Valores nulos significam "sensor inexistente no PC".
+// Remote: o PC está sendo visto de longe e recusa comandos de ventoinha.
 
 public sealed record TelemetrySnapshot(
     DateTime Timestamp,
@@ -11,7 +12,8 @@ public sealed record TelemetrySnapshot(
     CpuInfo Cpu,
     GpuInfo Gpu,
     RamInfo Ram,
-    ClaudeInfo Claude);
+    ClaudeInfo Claude,
+    bool Remote = false);
 
 public sealed record CpuInfo(string? Name, int Load, int? Temp, double? ClockGhz, int? FanRpm, int? FanPct);
 

@@ -7,7 +7,7 @@ namespace TelemetryApp;
 public sealed class TelemetryClient(Uri endpoint)
 {
     private static readonly TimeSpan ReconnectDelay = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(8);
 
     // O servidor envia a cada segundo; silêncio maior que isto é conexão morta, mesmo com o socket ainda "aberto".
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromSeconds(5);
@@ -15,8 +15,9 @@ public sealed class TelemetryClient(Uri endpoint)
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private volatile ClientWebSocket? _socket;
     private volatile bool _connected;
+    private volatile CancellationTokenSource _switching = new();
 
-    public Uri Endpoint { get; } = endpoint;
+    public Uri Endpoint { get; private set; } = endpoint;
 
     /// <summary>Verdadeiro enquanto a telemetria está chegando.</summary>
     public bool IsConnected => _connected;
@@ -24,34 +25,50 @@ public sealed class TelemetryClient(Uri endpoint)
     public event Action<bool>? ConnectionChanged;
     public event Action<TelemetrySnapshot>? SnapshotReceived;
 
-    public async Task RunAsync(CancellationToken cancellation)
+    /// <summary>Passa a usar outro PC: derruba a conexão atual e tenta a nova sem esperar.</summary>
+    public void SwitchTo(Uri endpoint)
     {
-        while (!cancellation.IsCancellationRequested)
+        Endpoint = endpoint;
+        Interlocked.Exchange(ref _switching, new CancellationTokenSource()).Cancel();
+    }
+
+    /// <param name="isWanted">Consultado a cada leitura e a cada tentativa; enquanto for falso, a conexão fica em pausa.</param>
+    public async Task RunAsync(Func<bool> isWanted, CancellationToken stopping)
+    {
+        while (!stopping.IsCancellationRequested)
         {
-            try
-            {
-                using var socket = new ClientWebSocket();
-                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
-                {
-                    timeout.CancelAfter(ConnectTimeout);
-                    await socket.ConnectAsync(Endpoint, timeout.Token).ConfigureAwait(false);
-                }
+            // Criado antes de ler Endpoint: uma troca feita daqui em diante cancela esta tentativa.
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(stopping, _switching.Token);
+            if (isWanted())
+                await ConnectAsync(isWanted, attempt.Token).ConfigureAwait(false);
 
-                _socket = socket;
-                await ReceiveAsync(socket, cancellation).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException or JsonException)
+            await Task.Delay(ReconnectDelay, attempt.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    private async Task ConnectAsync(Func<bool> isWanted, CancellationToken cancellation)
+    {
+        try
+        {
+            using var socket = new ClientWebSocket();
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
-                // Cabo removido, servidor fechado ou túnel adb ausente: tenta de novo abaixo.
-            }
-            finally
-            {
-                _socket = null;
-                _connected = false;
-                ConnectionChanged?.Invoke(false);
+                timeout.CancelAfter(ConnectTimeout);
+                await socket.ConnectAsync(Endpoint, timeout.Token).ConfigureAwait(false);
             }
 
-            await Task.Delay(ReconnectDelay, cancellation).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            _socket = socket;
+            await ReceiveAsync(socket, isWanted, cancellation).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException or JsonException)
+        {
+            // Cabo removido, servidor fechado, túnel adb ausente ou VPN desligada: RunAsync tenta de novo.
+        }
+        finally
+        {
+            _socket = null;
+            _connected = false;
+            ConnectionChanged?.Invoke(false);
         }
     }
 
@@ -81,11 +98,11 @@ public sealed class TelemetryClient(Uri endpoint)
         }
     }
 
-    private async Task ReceiveAsync(ClientWebSocket socket, CancellationToken cancellation)
+    private async Task ReceiveAsync(ClientWebSocket socket, Func<bool> isWanted, CancellationToken cancellation)
     {
         var buffer = new byte[16 * 1024];
 
-        while (true)
+        while (isWanted())
         {
             using var silence = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             silence.CancelAfter(SilenceTimeout);

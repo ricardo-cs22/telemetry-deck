@@ -14,6 +14,7 @@ public partial class MainPage : ContentPage
     {
         InitializeComponent();
         EndpointLabel.Text = _client.Endpoint.Authority;
+        EditAddressLabel.IsVisible = PcSource.IsHome;
 
         _cpuFan = new FanRow(CpuFanSlider, CpuFanSpan, CpuFanUnitSpan, CpuFanPercentLabel, percent => _client.SetFanAsync("cpu", percent));
         _gpuFan = new FanRow(GpuFanSlider, GpuFanSpan, GpuFanUnitSpan, GpuFanPercentLabel, percent => _client.SetFanAsync("gpu", percent));
@@ -48,9 +49,50 @@ public partial class MainPage : ContentPage
         await _client.ResetFansAsync();
     }
 
+    private async void OnSourceTapped(object? sender, TappedEventArgs e)
+    {
+        if (PcSource.IsHome)
+            Use(home: false);
+        else if (PcSource.HomeAddress.Length > 0 || await AskHomeAddressAsync())
+            Use(home: true);
+    }
+
+    private async void OnEditAddressTapped(object? sender, TappedEventArgs e)
+    {
+        if (await AskHomeAddressAsync())
+            Use(home: true);
+    }
+
+    private async Task<bool> AskHomeAddressAsync()
+    {
+        var typed = await DisplayPromptAsync("PC de casa", "Endereço do PC no Tailscale", "Salvar", "Cancelar",
+            placeholder: "pc-casa.tail1234.ts.net", keyboard: Keyboard.Url, initialValue: PcSource.HomeAddress);
+        if (typed is null)
+            return false;
+
+        if (PcSource.ParseAddress(typed) is not { } address)
+        {
+            await DisplayAlertAsync("Endereço inválido", "Use o que o comando tailscale serve mostrou no PC, como pc-casa.tail1234.ts.net.", "OK");
+            return false;
+        }
+
+        PcSource.HomeAddress = address;
+        return true;
+    }
+
+    private void Use(bool home)
+    {
+        PcSource.IsHome = home;
+        _client.SwitchTo(PcSource.Endpoint);
+
+        // Página nova, para os números de um PC nunca aparecerem com o nome do outro.
+        if (Window is { } window)
+            window.Page = new MainPage();
+    }
+
     private void ShowConnection(bool connected)
     {
-        StatusLabel.Text = connected ? "USB-C" : "DESCONECTADO";
+        StatusLabel.Text = !connected ? "DESCONECTADO" : PcSource.IsHome ? "CASA" : "USB-C";
         StatusLabel.TextColor = Resource(connected ? "TextSecondary" : "Alert");
         StatusDot.Fill = new SolidColorBrush(Resource(connected ? "Gpu" : "Alert"));
 
@@ -68,13 +110,14 @@ public partial class MainPage : ContentPage
 
     private void Show(TelemetrySnapshot data)
     {
-        FpsLabel.Text = $"{data.Fps} FPS";
+        FpsLabel.Text = data.Fps > 0 ? $"{data.Fps} FPS" : $"{Missing} FPS";
         ShowCpu(data.Cpu);
         ShowGpu(data.Gpu);
         ShowRam(data.Ram);
         ShowClaude(data.Claude);
-        _cpuFan.Show(data.Cpu.FanRpm, data.Cpu.FanPct);
-        _gpuFan.Show(data.Gpu.FanRpm, data.Gpu.FanPct);
+        _cpuFan.Show(data.Cpu.FanRpm, data.Cpu.FanPct, data.Remote);
+        _gpuFan.Show(data.Gpu.FanRpm, data.Gpu.FanPct, data.Remote);
+        AutoButton.IsVisible = !data.Remote;
     }
 
     private void ShowCpu(CpuInfo cpu)
@@ -169,11 +212,11 @@ public partial class MainPage : ContentPage
             };
         }
 
-        public void Show(int? rpm, int? percent)
+        public void Show(int? rpm, int? percent, bool readOnly)
         {
             _rpm.Text = rpm?.ToString(Culture) ?? "";
             _unit.Text = rpm is not null ? " RPM" : percent is null ? "sem sensor" : "-- RPM";
-            _slider.IsEnabled = percent is not null;
+            _slider.IsEnabled = percent is not null && !readOnly;
             if (_dragging || DateTime.UtcNow < _holdUntil)
                 return;
 

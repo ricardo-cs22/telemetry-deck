@@ -1,19 +1,20 @@
 # Obsidian Telemetry Deck
 
 Painel no celular e no relógio com telemetria do PC, tokens do Claude Code e controle de ventoinhas.
-O PC fala com o celular pelo cabo USB-C, e o celular repassa ao relógio por Bluetooth.
+O PC fala com o celular pelo cabo USB-C, e o celular repassa ao relógio por Bluetooth. Um segundo PC, como o de casa, pode ser visto de qualquer lugar pelo Tailscale.
 
 <img src="preview.png" width="560" alt="Painel no celular"> <img src="preview-watch.png" width="258" alt="Painel no relógio">
 
-Para instalar com o Claude Code, clone o repositório, abra a pasta nele e peça "instale". O passo a passo está em [CLAUDE.md](CLAUDE.md).
+Para instalar com o Claude Code, clone o repositório, abra a pasta nele e peça "instale". O passo a passo está em [CLAUDE.md](CLAUDE.md). A história do projeto, as decisões e o que falta estão em [CONTEXTO.md](CONTEXTO.md).
 
 ```
-TelemetryServer/   servidor Windows (.NET 10), ws://127.0.0.1:5000/ws
-TelemetryApp/      app do celular (.NET MAUI 10)
-TelemetryWatch/    app do relógio Wear OS (.NET 10 para Android)
-start-usb.ps1      túnel adb + servidor elevado
-install-watch.ps1  instala o app no relógio
-apk/               os dois apps já compilados
+TelemetryServer/     servidor Windows (.NET 10), ws://127.0.0.1:5000/ws
+TelemetryApp/        app do celular (.NET MAUI 10)
+TelemetryWatch/      app do relógio Wear OS (.NET 10 para Android)
+start-usb.ps1        túnel adb + servidor elevado
+install-service.ps1  servidor como serviço do Windows, para ver o PC de longe
+install-watch.ps1    instala o app no relógio
+apk/                 os dois apps já compilados
 ```
 
 ## Preparação (uma vez)
@@ -41,6 +42,27 @@ Deixe a janela do script aberta. O Android descarta o `adb reverse` quando o cab
 
 Para sair, feche a janela do servidor ou use Ctrl+C nela: as ventoinhas voltam ao automático. Encerrar pelo Gerenciador de Tarefas pula essa etapa e a velocidade manual fica valendo.
 
+## Ver o PC de casa de qualquer lugar
+
+No PC de casa, instale o serviço e o [Tailscale](https://tailscale.com/download), e publique o painel só para os aparelhos da sua conta:
+
+```powershell
+.\install-service.ps1
+tailscale up
+tailscale set --unattended=true
+tailscale serve --bg 5000
+```
+
+No celular, instale o Tailscale com a mesma conta. No app, toque em `USB-C`, no canto superior esquerdo, e digite o endereço que o último comando mostrou. A partir daí, cada toque alterna entre `USB-C` e `CASA`, e o relógio acompanha.
+
+- De longe é só leitura. O servidor recusa comandos de ventoinha que não venham do cabo.
+- Com o app fora da tela e o relógio sem o painel aberto, a conexão com `CASA` pausa para não gastar internet móvel.
+- Não abra a porta 5000 no roteador nem use `tailscale funnel`: o servidor não tem senha.
+- O certificado HTTPS deixa o nome do PC e da rede em um registro público. Se o nome do PC for pessoal, renomeie a máquina no painel do Tailscale antes do `serve`.
+- O PC precisa estar ligado e sem suspender. O Android só aceita uma VPN por vez.
+
+Para remover: `.\install-service.ps1 -Uninstall` e `tailscale serve reset`.
+
 ## Relógio
 
 ```powershell
@@ -63,7 +85,7 @@ O script mostra o que ligar no relógio e pede o endereço e o código que apare
 | Limite | 200K; passa a 1M quando a sessão ultrapassa 200K. Se você sempre usa 1M, ajuste `Claude:ContextLimit`. |
 | ↻ | Tempo até a janela de uso renovar. Estimativa: 5 h a partir da hora cheia da primeira requisição, porque o horário oficial não está nos logs. |
 | HOJE / SEMANA (relógio) | Tokens e custo de todas as sessões, desde a meia-noite e nos últimos 7 dias. Inclui leitura de cache, por isso os totais são altos. A barra compara o custo com o maior dia e a maior semana dos últimos 30 dias; não é o limite do plano, que não está nos logs. |
-| FPS | FPS do jogo em placas AMD (dado do driver); nas demais, a taxa de atualização do monitor. |
+| FPS | FPS do jogo em placas AMD (dado do driver); nas demais, a taxa de atualização do monitor. `--` quando o servidor roda como serviço, que não enxerga o monitor. |
 | `--` | Sensor inexistente no PC (`null` no JSON) |
 
 ## Ventoinhas

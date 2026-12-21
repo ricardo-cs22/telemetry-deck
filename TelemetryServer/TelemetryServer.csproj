@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- Fixada: versões posteriores à 0.9.6 mudam a unidade dos sensores de VRAM de MB para bytes. -->
     <PackageReference Include="LibreHardwareMonitorLib" Version="[0.9.6]" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
   </ItemGroup>
 
 </Project>

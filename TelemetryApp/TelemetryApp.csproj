@@ -11,8 +11,8 @@
 
     <ApplicationTitle>Telemetry Deck</ApplicationTitle>
     <ApplicationId>com.obsidian.telemetrydeck</ApplicationId>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.1</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- Celulares atuais são arm64; gerar também x64 dobraria o tempo de build e o tamanho do APK. -->

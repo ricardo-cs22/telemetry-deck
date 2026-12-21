@@ -65,10 +65,23 @@
 
         <!-- Barra superior -->
         <Grid ColumnDefinitions="*,Auto" Padding="64,0" BackgroundColor="{StaticResource TopBar}" SafeAreaEdges="None">
-            <HorizontalStackLayout Spacing="8" SafeAreaEdges="None">
-                <Ellipse x:Name="StatusDot" Style="{StaticResource Dot}" Fill="{StaticResource Alert}" />
-                <Label x:Name="StatusLabel" Text="DESCONECTADO" Style="{StaticResource StatusText}" />
-                <Label x:Name="EndpointLabel" Style="{StaticResource StatusText}" Margin="10,0,0,0" />
+            <HorizontalStackLayout SafeAreaEdges="None">
+                <!-- Um toque aqui alterna entre o PC do cabo e o de casa. -->
+                <HorizontalStackLayout Spacing="8" SafeAreaEdges="None" SemanticProperties.Hint="Alternar entre o PC do cabo e o de casa">
+                    <HorizontalStackLayout.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnSourceTapped" />
+                    </HorizontalStackLayout.GestureRecognizers>
+                    <Ellipse x:Name="StatusDot" Style="{StaticResource Dot}" Fill="{StaticResource Alert}" />
+                    <Label x:Name="StatusLabel" Text="DESCONECTADO" Style="{StaticResource StatusText}" />
+                    <Label x:Name="EndpointLabel" Style="{StaticResource StatusText}" Margin="10,0,0,0" />
+                </HorizontalStackLayout>
+                <Label x:Name="EditAddressLabel" Text="EDITAR" IsVisible="False" Style="{StaticResource StatusText}" FontSize="11"
+                       TextColor="{StaticResource Cpu}" Padding="16,0" VerticalOptions="Fill" VerticalTextAlignment="Center"
+                       SemanticProperties.Description="Editar o endereço do PC de casa">
+                    <Label.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnEditAddressTapped" />
+                    </Label.GestureRecognizers>
+                </Label>
             </HorizontalStackLayout>
             <HorizontalStackLayout Grid.Column="1" Spacing="8" SafeAreaEdges="None">
                 <Label x:Name="FpsLabel" Text="-- FPS" Style="{StaticResource StatusText}" Margin="0,0,8,0" />

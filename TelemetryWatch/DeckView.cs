@@ -51,6 +51,9 @@ public sealed class DeckView : View
         _stroke.SetStyle(Paint.Style.Stroke);
     }
 
+    /// <summary>PC visto de longe: ele recusaria os comandos, então a tela nem os oferece.</summary>
+    private bool IsReadOnly => _data is { Remote: true };
+
     /// <summary>Pedido de ventoinha: só ao soltar o controle, nunca durante o arraste.</summary>
     public event Action<FanCommand>? CommandRequested;
 
@@ -69,6 +72,9 @@ public sealed class DeckView : View
     public void Show(TelemetrySnapshot data)
     {
         _data = data;
+        if (IsReadOnly)
+            EndTouch();
+
         _cpuFan.Update(data.Cpu.FanPct);
         _gpuFan.Update(data.Gpu.FanPct);
         Invalidate();
@@ -92,14 +98,15 @@ public sealed class DeckView : View
         DrawClaude(canvas);
         DrawFan(canvas, _cpuFan);
         DrawFan(canvas, _gpuFan);
-        DrawAutoButton(canvas);
+        if (!IsReadOnly)
+            DrawAutoButton(canvas);
     }
 
     private void DrawStatus(Canvas canvas)
     {
         var (label, color) = _state switch
         {
-            LinkState.Live => ("USB-C", Online),
+            LinkState.Live => (IsReadOnly ? "CASA" : "USB-C", Online),
             LinkState.Connecting => ("CONECTANDO", Secondary),
             LinkState.NoPhone => ("SEM CELULAR", Alert),
             LinkState.AppClosed => ("ABRA NO CELULAR", Alert),
@@ -213,6 +220,9 @@ public sealed class DeckView : View
             return;
 
         DrawLine(canvas, FanRow.Left, fan.ThumbX, fan.Y, 4, fan.Color);
+        if (IsReadOnly)
+            return;
+
         _fill.Color = fan.Color;
         canvas.DrawCircle(fan.ThumbX, fan.Y, fan == _dragged ? 11 : 7.5f, _fill);
     }
@@ -234,7 +244,7 @@ public sealed class DeckView : View
 
     public override bool OnTouchEvent(MotionEvent? e)
     {
-        if (e is null || _state != LinkState.Live)
+        if (e is null || _state != LinkState.Live || IsReadOnly)
             return false;
 
         var scale = Math.Min(Width, Height) / Size;

@@ -2,13 +2,16 @@ namespace TelemetryServer;
 
 // Contrato JSON do WebSocket. Valores nulos significam "sensor inexistente nesta máquina".
 
+/// <param name="Fps">Zero quando não há como saber, como no serviço do Windows, que não enxerga o monitor.</param>
+/// <param name="Remote">Quem recebe está conectado de longe: os comandos de ventoinha são recusados.</param>
 public sealed record TelemetrySnapshot(
     DateTime Timestamp,
     int Fps,
     CpuInfo Cpu,
     GpuInfo Gpu,
     RamInfo Ram,
-    ClaudeInfo Claude);
+    ClaudeInfo Claude,
+    bool Remote = false);
 
 public sealed record CpuInfo(string Name, int Load, int? Temp, double? ClockGhz, int? FanRpm, int? FanPct);
 

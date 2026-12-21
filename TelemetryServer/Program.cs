@@ -15,6 +15,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 if (builder.Configuration["UserProfile"] is { Length: > 0 } userProfile)
     Environment.SetEnvironmentVariable("USERPROFILE", userProfile);
 
+// Sem efeito quando aberto pelo start-usb.ps1; só age se o Windows iniciar o processo como serviço.
+builder.Services.AddWindowsService(options => options.ServiceName = "TelemetryDeck");
+
 builder.Services.Configure<HardwareOptions>(builder.Configuration.GetSection("Hardware"));
 builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection("Claude"));
 builder.Services.AddSingleton<HardwareService>();
@@ -53,11 +56,22 @@ app.Map("/ws", async (HttpContext context, TelemetryHub hub) =>
         return;
     }
 
+    // O Funnel publica na internet aberta. Este painel não tem senha, então só atende quem está na rede privada.
+    if (context.Request.Headers.ContainsKey("Tailscale-Funnel-Request"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
     using var socket = await context.WebSockets.AcceptWebSocketAsync();
-    await hub.HandleClientAsync(socket);
+    await hub.HandleClientAsync(socket, IsRemote(context.Request));
 });
 
 app.Run();
+
+// O "tailscale serve" chega por 127.0.0.1 como o cabo, mas acrescenta X-Forwarded-For e mantém o nome público em Host.
+static bool IsRemote(HttpRequest request) =>
+    request.Headers.ContainsKey("X-Forwarded-For") || request.Host.Host is not ("127.0.0.1" or "localhost");
 
 /// <summary>Mantém os clientes conectados, transmite a telemetria a cada segundo e executa os comandos recebidos.</summary>
 internal sealed class TelemetryHub(
@@ -71,17 +85,18 @@ internal sealed class TelemetryHub(
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(3);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private readonly ConcurrentDictionary<Guid, WebSocket> _clients = new();
+    private readonly ConcurrentDictionary<Guid, Client> _clients = new();
 
-    public async Task HandleClientAsync(WebSocket socket)
+    /// <param name="remote">Conexão vinda de fora do PC e do cabo USB: recebe a telemetria, mas não controla ventoinhas.</param>
+    public async Task HandleClientAsync(WebSocket socket, bool remote)
     {
         var id = Guid.NewGuid();
-        _clients[id] = socket;
-        logger.LogInformation("Cliente conectado ({Count} no total).", _clients.Count);
+        _clients[id] = new Client(socket, remote);
+        logger.LogInformation("Cliente {Origin} conectado ({Count} no total).", remote ? "remoto" : "local", _clients.Count);
 
         try
         {
-            await ReceiveCommandsAsync(socket, lifetime.ApplicationStopping);
+            await ReceiveCommandsAsync(socket, remote, lifetime.ApplicationStopping);
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
         {
@@ -106,8 +121,10 @@ internal sealed class TelemetryHub(
 
                 try
                 {
-                    var payload = JsonSerializer.SerializeToUtf8Bytes(BuildSnapshot(), Json);
-                    await Task.WhenAll(_clients.Values.Select(socket => SendAsync(socket, payload, stoppingToken)));
+                    var snapshot = BuildSnapshot();
+                    var local = JsonSerializer.SerializeToUtf8Bytes(snapshot, Json);
+                    var remote = JsonSerializer.SerializeToUtf8Bytes(snapshot with { Remote = true }, Json);
+                    await Task.WhenAll(_clients.Values.Select(client => SendAsync(client.Socket, client.Remote ? remote : local, stoppingToken)));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -145,7 +162,7 @@ internal sealed class TelemetryHub(
         }
     }
 
-    private async Task ReceiveCommandsAsync(WebSocket socket, CancellationToken cancellation)
+    private async Task ReceiveCommandsAsync(WebSocket socket, bool remote, CancellationToken cancellation)
     {
         var buffer = new byte[MaxCommandBytes];
         while (socket.State == WebSocketState.Open)
@@ -171,7 +188,10 @@ internal sealed class TelemetryHub(
                 return;
             }
 
-            Execute(buffer.AsSpan(0, length));
+            if (remote)
+                logger.LogWarning("Comando de ventoinha recusado: a conexão remota é só leitura.");
+            else
+                Execute(buffer.AsSpan(0, length));
         }
     }
 
@@ -202,4 +222,6 @@ internal sealed class TelemetryHub(
             logger.LogError(ex, "Falha ao executar comando de ventoinha.");
         }
     }
+
+    private sealed record Client(WebSocket Socket, bool Remote);
 }
