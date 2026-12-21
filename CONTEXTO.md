@@ -94,6 +94,7 @@ TelemetryServer ──ws://127.0.0.1:5000/ws──┬── adb reverse (cabo US
 - **Mesmo id e mesma assinatura** no celular e no relógio: sem isso o Wear OS não entrega as mensagens. Os APKs de `apk/` foram assinados com a chave de depuração de um único PC. Compilar em outro PC muda a assinatura e obriga a reinstalar os dois.
 - **Relógio sem MAUI**, para o app ficar menor e abrir mais rápido. Inclui 32 bits, porque vários relógios com chip de 64 bits rodam um sistema de 32.
 - **Pausa de longe.** Pelo cabo a conexão fica sempre aberta. Com o PC de casa, ela só existe se alguém estiver olhando no celular ou no relógio, para não gastar internet móvel.
+- **Troca automática de PC** (`AutoSource.cs`). Com o endereço de casa informado, o celular passa ao cabo assim que chega telemetria por ele e volta para casa após 8 s sem dados pelo cabo. Em `CASA` o cabo é testado a cada 3 s, só com alguém olhando. Um toque para trocar vale até o cabo entrar ou sair.
 - **Página nova ao trocar de PC**, para os números de um nunca aparecerem com o nome do outro.
 - **Sem conexão**, os últimos números continuam na tela, mas apagados.
 
@@ -148,7 +149,7 @@ Mantenha o projeto em um caminho curto: o build falha perto de 260 caracteres.
 
 ## Pendências
 
-1. **PC de casa:** seguir a etapa 7 do `CLAUDE.md`.
+1. **Troca automática de PC:** o código está pronto, mas os APKs de `apk/` ainda são da 1.2, sem ela. Compile e reinstale os dois apps no PC que assinou os atuais, e atualize `apk/`.
 2. **PawnIO:** opcional; é ele que libera a temperatura da CPU e as ventoinhas da placa-mãe.
 
 ## Armadilhas já encontradas

@@ -33,6 +33,7 @@ public partial class MainPage : ContentPage
         base.OnAppearing();
         _client.ConnectionChanged += OnConnectionChanged;
         _client.SnapshotReceived += OnSnapshotReceived;
+        AutoSource.Switched += OnAutoSwitched;
         ShowConnection(_client.IsConnected);
     }
 
@@ -40,12 +41,16 @@ public partial class MainPage : ContentPage
     {
         _client.ConnectionChanged -= OnConnectionChanged;
         _client.SnapshotReceived -= OnSnapshotReceived;
+        AutoSource.Switched -= OnAutoSwitched;
         base.OnDisappearing();
     }
 
     private void OnConnectionChanged(bool connected) => Dispatcher.Dispatch(() => ShowConnection(connected));
 
     private void OnSnapshotReceived(TelemetrySnapshot snapshot) => Dispatcher.Dispatch(() => Show(snapshot));
+
+    // O cabo entrou ou saiu e o PC mudou sozinho.
+    private void OnAutoSwitched() => Dispatcher.Dispatch(Reload);
 
     private async void OnAutoClicked(object? sender, EventArgs e)
     {
@@ -81,6 +86,7 @@ public partial class MainPage : ContentPage
 
     private async void OnSourceTapped(object? sender, TappedEventArgs e)
     {
+        AutoSource.ChoseManually();
         if (PcSource.IsHome)
             Use(home: false);
         else if (PcSource.HomeAddress.Length > 0 || await AskHomeAddressAsync())
@@ -114,7 +120,11 @@ public partial class MainPage : ContentPage
     {
         PcSource.IsHome = home;
         _client.SwitchTo(PcSource.Endpoint);
+        Reload();
+    }
 
+    private void Reload()
+    {
         // Página nova, para os números de um PC nunca aparecerem com o nome do outro.
         if (Window is { } window)
             window.Page = new MainPage();

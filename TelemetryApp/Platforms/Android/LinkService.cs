@@ -56,6 +56,7 @@ public sealed class LinkService : Service, MessageClient.IOnMessageReceivedListe
 
         var cancellation = _stopping.Token;
         _ = Task.Run(() => Client.RunAsync(IsWanted, cancellation), cancellation);
+        _ = Task.Run(() => AutoSource.RunAsync(Client, IsWanted, cancellation), cancellation);
     }
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
