@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-feature android:name="android.hardware.type.watch" />
+  <application android:allowBackup="false" android:label="Telemetry Deck" android:icon="@drawable/icon" android:theme="@style/Deck">
+    <!-- Sem o app do celular aberto o relógio não tem de onde receber dados. -->
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+  </application>
+</manifest>

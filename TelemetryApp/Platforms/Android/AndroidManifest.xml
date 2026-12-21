@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- O tráfego sem TLS nunca sai do aparelho: vai para 127.0.0.1 e segue pelo cabo via adb reverse. -->
+  <application android:allowBackup="false" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round" android:supportsRtl="true" android:usesCleartextTraffic="true" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- O serviço que alimenta o relógio. O Android 14+ só aceita o tipo connectedDevice junto de uma permissão de rede ou Bluetooth. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+  <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+</manifest>

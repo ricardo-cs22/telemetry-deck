@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:TelemetryApp"
+             x:Class="TelemetryApp.MainPage"
+             BackgroundColor="#050507">
+
+    <ContentPage.Resources>
+        <Color x:Key="TopBar">#0B0C0E</Color>
+        <Color x:Key="Divider">#232429</Color>
+        <Color x:Key="TextPrimary">#EDEDF0</Color>
+        <Color x:Key="TextSecondary">#8B8D94</Color>
+        <Color x:Key="Cpu">#45B8E0</Color>
+        <Color x:Key="Gpu">#55C878</Color>
+        <Color x:Key="Ram">#F0B64A</Color>
+        <Color x:Key="Claude">#D97757</Color>
+        <Color x:Key="Alert">#FF4D4D</Color>
+        <x:String x:Key="Medium">sans-serif-medium</x:String>
+
+        <Style x:Key="StatusText" TargetType="Label">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+        <Style x:Key="Dot" TargetType="Ellipse">
+            <Setter Property="WidthRequest" Value="8" />
+            <Setter Property="HeightRequest" Value="8" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+        <Style x:Key="Name" TargetType="Label">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontFamily" Value="{StaticResource Medium}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+        <Style x:Key="Value" TargetType="Label">
+            <Setter Property="FontSize" Value="34" />
+            <Setter Property="FontAttributes" Value="Bold" />
+            <Setter Property="TextColor" Value="{StaticResource TextPrimary}" />
+            <Setter Property="LineBreakMode" Value="NoWrap" />
+        </Style>
+        <Style x:Key="Figure" TargetType="Label">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontFamily" Value="{StaticResource Medium}" />
+            <Setter Property="TextColor" Value="{StaticResource TextPrimary}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+            <Setter Property="HorizontalTextAlignment" Value="End" />
+        </Style>
+        <Style x:Key="Detail" TargetType="Label">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextColor" Value="{StaticResource TextSecondary}" />
+            <Setter Property="LineBreakMode" Value="TailTruncation" />
+        </Style>
+        <Style x:Key="Fan" TargetType="Slider">
+            <!-- Maximum vem antes de Minimum: o contrário deixaria a faixa inválida durante a carga (o máximo padrão é 1). -->
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="Minimum" Value="20" />
+            <Setter Property="IsEnabled" Value="False" />
+            <Setter Property="MaximumTrackColor" Value="#5A5C63" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+    </ContentPage.Resources>
+
+    <!-- A margem lateral de 64 já livra a câmera; sem SafeAreaEdges="None" a barra superior não iria de borda a borda. -->
+    <Grid RowDefinitions="46,1,*" SafeAreaEdges="None">
+
+        <!-- Barra superior -->
+        <Grid ColumnDefinitions="*,Auto" Padding="64,0" BackgroundColor="{StaticResource TopBar}" SafeAreaEdges="None">
+            <HorizontalStackLayout Spacing="8" SafeAreaEdges="None">
+                <Ellipse x:Name="StatusDot" Style="{StaticResource Dot}" Fill="{StaticResource Alert}" />
+                <Label x:Name="StatusLabel" Text="DESCONECTADO" Style="{StaticResource StatusText}" />
+                <Label x:Name="EndpointLabel" Style="{StaticResource StatusText}" Margin="10,0,0,0" />
+            </HorizontalStackLayout>
+            <HorizontalStackLayout Grid.Column="1" Spacing="8" SafeAreaEdges="None">
+                <Label x:Name="FpsLabel" Text="-- FPS" Style="{StaticResource StatusText}" Margin="0,0,8,0" />
+                <Ellipse x:Name="ClaudeDot" Style="{StaticResource Dot}" Fill="{StaticResource TextSecondary}" />
+                <Label x:Name="ClaudeStatusLabel" Text="CLAUDE INATIVO" Style="{StaticResource StatusText}" />
+            </HorizontalStackLayout>
+        </Grid>
+        <BoxView Grid.Row="1" Color="{StaticResource Divider}" />
+
+        <VerticalStackLayout x:Name="Panel" Grid.Row="2" Padding="64,0" Spacing="16" VerticalOptions="Center" SafeAreaEdges="None">
+
+            <!-- CPU, GPU e RAM -->
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="27" SafeAreaEdges="None">
+                <VerticalStackLayout>
+                    <Label Text="CPU" TextColor="{StaticResource Cpu}" Style="{StaticResource Name}" />
+                    <Label x:Name="CpuLoadLabel" Text="--" Style="{StaticResource Value}" />
+                    <local:MeterBar x:Name="CpuBar" BarColor="{StaticResource Cpu}" Margin="0,4,0,7" />
+                    <Label Style="{StaticResource Detail}">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span x:Name="CpuTempSpan" TextColor="{StaticResource TextSecondary}" />
+                                <Span x:Name="CpuDetailSpan" Text="--" TextColor="{StaticResource TextSecondary}" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="1">
+                    <Label Text="GPU" TextColor="{StaticResource Gpu}" Style="{StaticResource Name}" />
+                    <Label x:Name="GpuLoadLabel" Text="--" Style="{StaticResource Value}" />
+                    <local:MeterBar x:Name="GpuBar" BarColor="{StaticResource Gpu}" Margin="0,4,0,7" />
+                    <Label Style="{StaticResource Detail}">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span x:Name="GpuTempSpan" TextColor="{StaticResource TextSecondary}" />
+                                <Span x:Name="GpuDetailSpan" Text="--" TextColor="{StaticResource TextSecondary}" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
+                </VerticalStackLayout>
+
+                <VerticalStackLayout Grid.Column="2">
+                    <Label Text="RAM" TextColor="{StaticResource Ram}" Style="{StaticResource Name}" />
+                    <Label x:Name="RamUsedLabel" Text="--" Style="{StaticResource Value}" />
+                    <local:MeterBar x:Name="RamBar" BarColor="{StaticResource Ram}" Margin="0,4,0,7" />
+                    <Label x:Name="RamDetailLabel" Text="--" Style="{StaticResource Detail}" />
+                </VerticalStackLayout>
+            </Grid>
+
+            <BoxView HeightRequest="1" Color="{StaticResource Divider}" />
+
+            <!-- Claude: contexto atual, custo da sessão e tempo até a janela de uso renovar -->
+            <VerticalStackLayout Spacing="3">
+                <Grid ColumnDefinitions="*,Auto">
+                    <HorizontalStackLayout Spacing="12">
+                        <Label Text="CLAUDE" TextColor="{StaticResource Claude}" Style="{StaticResource Name}" />
+                        <Label Style="{StaticResource Figure}">
+                            <Label.FormattedText>
+                                <FormattedString>
+                                    <Span x:Name="TokensSpan" Text="--" TextColor="{StaticResource TextPrimary}" FontFamily="{StaticResource Medium}" />
+                                    <Span x:Name="ContextLimitSpan" TextColor="{StaticResource TextSecondary}" FontFamily="{StaticResource Medium}" />
+                                </FormattedString>
+                            </Label.FormattedText>
+                        </Label>
+                    </HorizontalStackLayout>
+                    <Label x:Name="CostLabel" Grid.Column="1" Text="$--" Style="{StaticResource Figure}" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <local:MeterBar x:Name="TokensBar" BarColor="{StaticResource Claude}" TrackColor="#1F2128" VerticalOptions="Center" />
+                    <Label x:Name="PercentLabel" Grid.Column="1" Text="--" Style="{StaticResource Figure}" MinimumWidthRequest="38" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label x:Name="BreakdownLabel" Text="--" Style="{StaticResource Detail}" />
+                    <HorizontalStackLayout Grid.Column="1" Spacing="5">
+                        <Path Data="M19,12 A7,7 0 1 1 16.5,6.6 M17,3 V7 H13" Stroke="{StaticResource TextSecondary}" StrokeThickness="1.4"
+                              Aspect="Uniform" WidthRequest="13" HeightRequest="13" VerticalOptions="Center" />
+                        <Label x:Name="ResetLabel" Text="--" Style="{StaticResource Detail}" SemanticProperties.Hint="Tempo até a janela de uso renovar" />
+                    </HorizontalStackLayout>
+                </Grid>
+            </VerticalStackLayout>
+
+            <!-- Ventoinhas -->
+            <Grid RowDefinitions="30,30" ColumnDefinitions="76,Auto,*,40,62">
+                <Label Text="CPU FAN" TextColor="{StaticResource Cpu}" Style="{StaticResource Name}" />
+                <Label Grid.Column="1" Style="{StaticResource Figure}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span x:Name="CpuFanSpan" TextColor="{StaticResource TextPrimary}" FontFamily="{StaticResource Medium}" />
+                            <Span x:Name="CpuFanUnitSpan" Text="--" TextColor="{StaticResource TextSecondary}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
+                <Slider x:Name="CpuFanSlider" Grid.Column="2" Style="{StaticResource Fan}"
+                        MinimumTrackColor="{StaticResource Cpu}" ThumbColor="{StaticResource Cpu}"
+                        SemanticProperties.Description="Velocidade da ventoinha da CPU" />
+                <Label x:Name="CpuFanPercentLabel" Grid.Column="3" Text="--" Style="{StaticResource Figure}" />
+
+                <Button x:Name="AutoButton" Grid.Column="4" Text="AUTO" Clicked="OnAutoClicked"
+                        FontSize="11" FontFamily="{StaticResource Medium}" TextColor="{StaticResource TextSecondary}"
+                        BackgroundColor="Transparent" BorderColor="#34353B" BorderWidth="1" CornerRadius="5"
+                        Padding="0" WidthRequest="46" HeightRequest="24" MinimumHeightRequest="24"
+                        HorizontalOptions="End" VerticalOptions="Center"
+                        SemanticProperties.Description="Devolver as ventoinhas ao controle automático" />
+
+                <Label Grid.Row="1" Text="GPU FAN" TextColor="{StaticResource Gpu}" Style="{StaticResource Name}" />
+                <Label Grid.Row="1" Grid.Column="1" Style="{StaticResource Figure}">
+                    <Label.FormattedText>
+                        <FormattedString>
+                            <Span x:Name="GpuFanSpan" TextColor="{StaticResource TextPrimary}" FontFamily="{StaticResource Medium}" />
+                            <Span x:Name="GpuFanUnitSpan" Text="--" TextColor="{StaticResource TextSecondary}" />
+                        </FormattedString>
+                    </Label.FormattedText>
+                </Label>
+                <Slider x:Name="GpuFanSlider" Grid.Row="1" Grid.Column="2" Style="{StaticResource Fan}"
+                        MinimumTrackColor="{StaticResource Gpu}" ThumbColor="{StaticResource Gpu}"
+                        SemanticProperties.Description="Velocidade da ventoinha da GPU" />
+                <Label x:Name="GpuFanPercentLabel" Grid.Row="1" Grid.Column="3" Text="--" Style="{StaticResource Figure}" />
+            </Grid>
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

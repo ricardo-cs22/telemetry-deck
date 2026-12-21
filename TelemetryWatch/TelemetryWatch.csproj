@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TelemetryWatch</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- O Wear OS só entrega mensagens entre apps com o mesmo id e a mesma assinatura do app do celular. -->
+    <ApplicationId>com.obsidian.telemetrydeck</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <SupportedOSPlatformVersion>30.0</SupportedOSPlatformVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!-- Vários relógios com chip de 64 bits rodam um sistema de 32 bits. -->
+    <RuntimeIdentifiers Condition="'$(Configuration)' == 'Release'">android-arm;android-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TelemetryApp\TelemetryModels.cs" Link="TelemetryModels.cs" />
+    <Compile Include="..\TelemetryApp\TelemetryFormat.cs" Link="TelemetryFormat.cs" />
+    <Compile Include="..\TelemetryApp\WatchProtocol.cs" Link="WatchProtocol.cs" />
+    <PackageReference Include="Xamarin.GooglePlayServices.Wearable" Version="119.0.0.4" />
+  </ItemGroup>
+
+</Project>
