@@ -171,7 +171,7 @@ O cabo continua funcionando neste PC com o serviço instalado: o `start-usb.ps1`
 | Relógio em `ABRA NO CELULAR` | App do celular fechado, ou os dois apps com assinaturas diferentes |
 | Relógio em `SEM CELULAR` | Bluetooth desligado ou celular longe |
 | `CASA` não conecta e o endereço está certo | VPN do Tailscale desligada no celular ou no PC, PC suspenso, serviço parado ou rede que bloqueia o Tailscale (teste com os dados móveis) |
-| `CASA` conecta, mas `-- FPS` | Normal: um serviço não enxerga a taxa do monitor |
+| `-- FPS` no serviço | O registro do driver de vídeo não tem a taxa do monitor (PC que nunca teve monitor ligado) |
 | Ventoinhas não respondem em `CASA` | Normal: de longe é só leitura |
 | Música tocando, mas sem os controles no celular e no relógio | Servidor antigo ainda aberto, servidor rodando como serviço, ou programa que não aparece nos controles de mídia do Windows |
 | Controles de música sem volume | PC sem saída de som ativa |

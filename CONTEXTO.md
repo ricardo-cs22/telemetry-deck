@@ -159,5 +159,5 @@ Mantenha o projeto em um caminho curto: o build falha perto de 260 caracteres.
 - O Android descarta o `adb reverse` quando o cabo sai; `start-usb.ps1` refaz o túnel a cada 2 s.
 - Com o servidor fechado, o `adb` ainda aceita a conexão. O app só se considera conectado quando chega telemetria.
 - O Wear OS entende arraste para a direita como fechar o app; o painel precisa pedir o gesto para si.
-- Um serviço do Windows não enxerga o monitor; por isso o FPS aparece como `--`.
+- Um serviço do Windows não enxerga o monitor: nem o WMI informa a taxa dele. Ela vem da configuração de monitores mais recente em `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\Configuration`, a maior entre os monitores, relida a cada 30 s.
 - Com o celular deitado, o teclado cobre o diálogo de endereço. `Concluído` fecha o teclado e mostra o botão `Salvar`.

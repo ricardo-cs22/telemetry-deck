@@ -5,6 +5,7 @@ using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.PawnIo;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
+using Microsoft.Win32;
 
 namespace TelemetryServer;
 
@@ -26,6 +27,11 @@ public sealed partial class HardwareService : IDisposable
     private readonly string _cpuName;
     private readonly string _gpuName;
     private readonly int? _ramMhz;
+
+    // A taxa do monitor só muda ao trocar de monitor ou de modo: é relida a cada 30 s.
+    private static readonly TimeSpan RefreshRateLifetime = TimeSpan.FromSeconds(30);
+    private int _refreshRate;
+    private long? _refreshRateRead;
     private bool _disposed;
 
     public HardwareService(IOptions<HardwareOptions> options, ILogger<HardwareService> logger)
@@ -196,7 +202,60 @@ public sealed partial class HardwareService : IDisposable
     private int ReadFps()
     {
         var game = Value(_gpu, SensorType.Factor, "Fullscreen FPS");
-        return game > 0 ? (int)Math.Round(game.Value) : PrimaryDisplayRefreshRate();
+        if (game > 0)
+            return (int)Math.Round(game.Value);
+
+        return WindowsServiceHelpers.IsWindowsService() ? CachedServiceRefreshRate() : PrimaryDisplayRefreshRate();
+    }
+
+    private int CachedServiceRefreshRate()
+    {
+        var now = Environment.TickCount64;
+        if (_refreshRateRead is not { } read || now - read >= RefreshRateLifetime.TotalMilliseconds)
+        {
+            _refreshRate = ReadServiceRefreshRate();
+            _refreshRateRead = now;
+        }
+
+        return _refreshRate;
+    }
+
+    /// <summary>
+    /// Um serviço roda em uma sessão sem monitor, onde nem o Windows nem o WMI sabem a taxa dele.
+    /// O driver grava cada combinação de monitores no registro; a mais recente é a que está em uso.
+    /// Com mais de um monitor, vale o mais rápido.
+    /// </summary>
+    private int ReadServiceRefreshRate()
+    {
+        try
+        {
+            using var configurations = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers\Configuration");
+            if (configurations is null)
+                return 0;
+
+            var current = configurations.GetSubKeyNames()
+                .Select(name => (Name: name, Written: configurations.OpenSubKey(name)?.GetValue("Timestamp") is long stamp ? stamp : 0))
+                .MaxBy(c => c.Written);
+            if (current.Written == 0)
+                return 0;
+
+            using var configuration = configurations.OpenSubKey(current.Name);
+            var best = 0.0;
+            foreach (var source in configuration!.GetSubKeyNames())
+            {
+                using var target = configuration.OpenSubKey($@"{source}\00");
+                if (target?.GetValue("VSyncFreq.Numerator") is int numerator && target.GetValue("VSyncFreq.Denominator") is int denominator
+                    && numerator > 0 && denominator > 0)
+                    best = Math.Max(best, (double)numerator / denominator);
+            }
+
+            return (int)Math.Round(best);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Taxa do monitor indisponível no registro.");
+            return 0;
+        }
     }
 
     private static (float? UsedMb, float? TotalMb) ReadVram(IHardware? gpu)
@@ -380,10 +439,6 @@ public sealed partial class HardwareService : IDisposable
 
     private static int PrimaryDisplayRefreshRate()
     {
-        // Um serviço roda em uma sessão sem monitor, onde o Windows devolveria uma taxa fictícia.
-        if (WindowsServiceHelpers.IsWindowsService())
-            return 0;
-
         const int VRefresh = 116;
         var dc = GetDC(0);
         if (dc == 0)

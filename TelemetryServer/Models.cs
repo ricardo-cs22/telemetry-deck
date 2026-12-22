@@ -2,7 +2,7 @@ namespace TelemetryServer;
 
 // Contrato JSON do WebSocket. Valores nulos significam "sensor inexistente nesta máquina".
 
-/// <param name="Fps">Zero quando não há como saber, como no serviço do Windows, que não enxerga o monitor.</param>
+/// <param name="Fps">FPS do jogo ou taxa do monitor; zero quando não há como saber.</param>
 /// <param name="Media">O que está tocando no PC; nulo se não houver nada.</param>
 /// <param name="Remote">Quem recebe está conectado de longe: os comandos são recusados.</param>
 public sealed record TelemetrySnapshot(
