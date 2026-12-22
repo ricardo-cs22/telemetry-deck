@@ -4,7 +4,7 @@ Registro do que foi feito, por que foi feito assim e o que falta. Serve para con
 
 - Para **instalar**, siga o [CLAUDE.md](CLAUDE.md).
 - Para **usar e entender os números**, veja o [README.md](README.md).
-- Estado descrito aqui: 21/12/2026, versão 1.2 dos apps.
+- Estado descrito aqui: 21/12/2026, versão 1.3 dos apps.
 
 ## O que é
 
@@ -23,6 +23,7 @@ Um painel que mostra, em um celular Android deitado ao lado do PC e em um relóg
 4. **GitHub.** O projeto ganhou os apps compilados em `apk/` e o `CLAUDE.md`, para o Claude instalar em outro PC.
 5. **PC de casa.** A versão 1.1 passou a ver um segundo PC de qualquer lugar, pelo Tailscale, só para leitura.
 6. **Música.** A versão 1.2 trouxe o controle de mídia, seguindo duas novas fotos de referência. No celular, `HOJE` e `SEMANA` entraram no lugar da sessão atual do Claude, que segue só no JSON. No relógio, o player toma a metade de baixo enquanto há música.
+7. **Troca automática.** A versão 1.3 passa sozinha para o cabo quando ele responde e volta para casa quando ele sai. Os APKs passaram a ser assinados em outro PC, o que exigiu reinstalar os dois apps.
 
 ## Como funciona
 
@@ -149,8 +150,7 @@ Mantenha o projeto em um caminho curto: o build falha perto de 260 caracteres.
 
 ## Pendências
 
-1. **Troca automática de PC:** o código está pronto, mas os APKs de `apk/` ainda são da 1.2, sem ela. Compile e reinstale os dois apps no PC que assinou os atuais, e atualize `apk/`.
-2. **PawnIO:** opcional; é ele que libera a temperatura da CPU e as ventoinhas da placa-mãe.
+1. **PawnIO:** opcional; é ele que libera a temperatura da CPU e as ventoinhas da placa-mãe.
 
 ## Armadilhas já encontradas
 
