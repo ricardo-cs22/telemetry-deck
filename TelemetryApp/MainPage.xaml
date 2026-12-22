@@ -101,7 +101,14 @@
             <!-- CPU, GPU e RAM -->
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="27" SafeAreaEdges="None">
                 <VerticalStackLayout>
-                    <Label Text="CPU" TextColor="{StaticResource Cpu}" Style="{StaticResource Name}" />
+                    <Label Style="{StaticResource Name}" LineBreakMode="TailTruncation">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span Text="CPU" TextColor="{StaticResource Cpu}" />
+                                <Span x:Name="CpuNameSpan" TextColor="{StaticResource TextSecondary}" FontSize="13" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
                     <Label x:Name="CpuLoadLabel" Text="--" Style="{StaticResource Value}" />
                     <local:MeterBar x:Name="CpuBar" BarColor="{StaticResource Cpu}" Margin="0,4,0,7" />
                     <Label Style="{StaticResource Detail}">
@@ -115,7 +122,14 @@
                 </VerticalStackLayout>
 
                 <VerticalStackLayout Grid.Column="1">
-                    <Label Text="GPU" TextColor="{StaticResource Gpu}" Style="{StaticResource Name}" />
+                    <Label Style="{StaticResource Name}" LineBreakMode="TailTruncation">
+                        <Label.FormattedText>
+                            <FormattedString>
+                                <Span Text="GPU" TextColor="{StaticResource Gpu}" />
+                                <Span x:Name="GpuNameSpan" TextColor="{StaticResource TextSecondary}" FontSize="13" />
+                            </FormattedString>
+                        </Label.FormattedText>
+                    </Label>
                     <Label x:Name="GpuLoadLabel" Text="--" Style="{StaticResource Value}" />
                     <local:MeterBar x:Name="GpuBar" BarColor="{StaticResource Gpu}" Margin="0,4,0,7" />
                     <Label Style="{StaticResource Detail}">

@@ -54,7 +54,7 @@ public sealed partial class HardwareService : IDisposable
         _cpuFanControl = FindCpuFan(boardSensors, SensorType.Control, options.CpuFanControlName);
 
         _cpuName = SimplifyCpuName(_cpu?.Name);
-        _gpuName = _gpu?.Name ?? "GPU";
+        _gpuName = SimplifyGpuName(_gpu?.Name);
         _ramMhz = ReadRamMhz();
 
         LogDiscovery(boardSensors);
@@ -292,17 +292,30 @@ public sealed partial class HardwareService : IDisposable
 
     private static double? ToGb(float? megabytes) => megabytes is { } mb ? Math.Round(mb / 1024.0, 1) : null;
 
-    internal static string SimplifyCpuName(string? name)
+    /// <summary>Só o modelo: "AMD Ryzen 5 3600X 6-Core Processor" vira "Ryzen 5 3600X".</summary>
+    internal static string SimplifyCpuName(string? name) => SimplifyName(name, CpuNoise(), "CPU");
+
+    /// <summary>Sem o fabricante: "NVIDIA GeForce RTX 4070" vira "GeForce RTX 4070".</summary>
+    internal static string SimplifyGpuName(string? name) => SimplifyName(name, GpuNoise(), "GPU");
+
+    private static string SimplifyName(string? name, Regex noise, string fallback)
     {
         if (string.IsNullOrWhiteSpace(name))
-            return "CPU";
+            return fallback;
 
-        var match = CpuFamilyName().Match(name);
-        return match.Success ? match.Value : name.Trim();
+        var simple = Spaces().Replace(noise.Replace(name, " "), " ").Trim(' ', '-');
+        return simple.Length > 0 ? simple : name.Trim();
     }
 
-    [GeneratedRegex(@"Ryzen|Threadripper|EPYC|Core Ultra \d|Core i\d|Xeon|Pentium|Celeron", RegexOptions.IgnoreCase)]
-    private static partial Regex CpuFamilyName();
+    // Marcas registradas, fabricante, número de núcleos, gráfico integrado e clock nominal.
+    [GeneratedRegex(@"\((R|TM|C)\)|®|™|\b(AMD|Intel|CPU|Processor)\b|\b\d+-Core\b|\b\d+th Gen\b|\b(with|w/) Radeon.*$|@.*$", RegexOptions.IgnoreCase)]
+    private static partial Regex CpuNoise();
+
+    [GeneratedRegex(@"\((R|TM)\)|®|™|\b(AMD|NVIDIA|Intel)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex GpuNoise();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     // Intel: "CPU Core #1"; AMD: "Core #1". Descarta médias, clock efetivo e barramento.
     [GeneratedRegex(@"Core #\d+$")]

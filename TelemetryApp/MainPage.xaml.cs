@@ -166,6 +166,7 @@ public partial class MainPage : ContentPage
 
     private void ShowCpu(CpuInfo cpu)
     {
+        CpuNameSpan.Text = HardwareName(cpu.Name, "CPU");
         CpuLoadLabel.Text = $"{cpu.Load}%";
         CpuBar.Progress = cpu.Load / 100.0;
         var clock = cpu.ClockGhz is { } ghz ? string.Create(Culture, $"{ghz:0.0} GHz") : cpu.Name;
@@ -174,6 +175,7 @@ public partial class MainPage : ContentPage
 
     private void ShowGpu(GpuInfo gpu)
     {
+        GpuNameSpan.Text = HardwareName(gpu.Name, "GPU");
         GpuLoadLabel.Text = $"{gpu.Load}%";
         GpuBar.Progress = gpu.Load / 100.0;
         var vram = gpu is { VramUsedGb: { } used, VramTotalGb: { } total }
@@ -181,6 +183,10 @@ public partial class MainPage : ContentPage
             : gpu.Name;
         ShowThermalDetail(GpuTempSpan, GpuDetailSpan, GpuBar, gpu.Temp, vram, "Gpu");
     }
+
+    /// <summary>O modelo ao lado do título; nada quando o servidor não conhece o nome.</summary>
+    private static string HardwareName(string? name, string title) =>
+        string.IsNullOrWhiteSpace(name) || name == title ? "" : "   " + name;
 
     private void ShowRam(RamInfo ram)
     {
