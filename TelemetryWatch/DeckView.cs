@@ -167,6 +167,7 @@ public sealed class DeckView : View
 
     private void DrawPanel(Canvas canvas)
     {
+        DrawHardwareNames(canvas);
         DrawGauges(canvas);
         DrawLine(canvas, 54, 420, Middle, 1.5f, Divider);
         DrawClaude(canvas);
@@ -201,6 +202,29 @@ public sealed class DeckView : View
         canvas.DrawCircle(left + 5, y, 5, _fill);
         Text(canvas, label, left + 18, y + size * 0.34f, _state is LinkState.Live or LinkState.Connecting ? Secondary : Alert);
     }
+
+    /// <summary>Os modelos da CPU e da GPU, numa linha entre o estado e os medidores.</summary>
+    private void DrawHardwareNames(Canvas canvas)
+    {
+        const float maxWidth = 330;
+
+        var cpu = Known(_data?.Cpu.Name, "CPU");
+        var gpu = Known(_data?.Gpu.Name, "GPU");
+        if (cpu is null && gpu is null)
+            return;
+
+        Font(Regular, 14.5f);
+        var line = cpu is null || gpu is null ? cpu ?? gpu! : cpu + Separator + gpu;
+
+        // Na borda redonda falta largura: a marca da placa de vídeo é o que sai primeiro.
+        if (_text.MeasureText(line) > maxWidth && gpu is not null && gpu.IndexOf(' ') is > 0 and var space)
+            line = cpu is null ? gpu[(space + 1)..] : cpu + Separator + gpu[(space + 1)..];
+
+        Centered(canvas, line, Middle, 86, Secondary);
+    }
+
+    private static string? Known(string? name, string placeholder) =>
+        string.IsNullOrWhiteSpace(name) || name == placeholder ? null : name;
 
     private void DrawGauges(Canvas canvas)
     {
